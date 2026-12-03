@@ -4,3 +4,4 @@ data/
 .claude/settings.local.json
 scripts/.*-tmp.mjs
 *.log
+.env.vercel
