@@ -101,6 +101,7 @@ async function deliver(claimed, deadline) {
         return save(d, { status: 'published', external_id: r.external_id, url: r.url || '', attempts: d.attempts });
       }
       state = r.state ?? state;
+      if (r.checkpoint) await save(d, { status: 'working', state, attempts: d.attempts, delay: LEASE_SECONDS });
       // Keep going in this run only when there's no wait and time left; otherwise resume later.
       if (r.delay > 0 || ctx.timeLeft() < 15_000) {
         return save(d, { status: 'working', state, attempts: d.attempts, delay: r.delay || 0 });

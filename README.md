@@ -76,7 +76,7 @@ Each workspace connects its **own** developer apps, which are reviewed by each n
 | LinkedIn | linkedin.com/developers | "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect". For company pages, also the Community Management API (choose "Company pages" in Setup). |
 | YouTube | console.cloud.google.com | YouTube Data API v3, an OAuth client of type "Web application", and a consent screen. |
 | X | developer.x.com | OAuth 2.0 with read and write permissions. Posting needs a paid API plan. |
-| Pinterest | developers.pinterest.com | An app with `pins:write` and `boards:read` (Standard access for public Pins). |
+| Pinterest | developers.pinterest.com | An app with `pins:write` and `boards:read` (Standard access for public Pins). Video Pins can't be tested in Pinterest's sandbox. |
 
 In every app, add the **redirect URL** shown on the network's Setup card: `<your site>/oauth/callback/<network>`. Set `APP_URL` if the site is reached through more than one address.
 

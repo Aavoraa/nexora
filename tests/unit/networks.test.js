@@ -130,3 +130,53 @@ test('X video: initialize → append segments → finalize → status → post',
   const tweet = JSON.parse(calls.find((k) => k.url.endsWith('/2/tweets')).init.body);
   assert.deepEqual(tweet.media, { media_ids: ['MID'] });
 });
+
+test('Pinterest video: register → streamed form upload → wait for processing → video Pin', async (t) => {
+  const { pinterest } = await import('../../server/networks/pinterest.js');
+  let checks = 0;
+  let upload = null;
+  const calls = fakeFetch(t, (u, init) => {
+    if (u.endsWith('/v5/media') && init.method === 'POST') {
+      return { status: 201, body: { media_id: '555', media_type: 'video', upload_url: 'https://pinterest-media-upload.example/', upload_parameters: { key: 'uploads/555', policy: 'POLICY', 'x-amz-signature': 'SIG', 'Content-Type': 'multipart/form-data' } } };
+    }
+    if (u === 'https://pinterest-media-upload.example/') { upload = init; return { status: 204 }; }
+    if (u.endsWith('/v5/media/555')) return { body: { media_id: '555', status: ++checks < 2 ? 'processing' : 'succeeded' } };
+    if (u.endsWith('/v5/pins')) return { status: 201, body: { id: '9001' } };
+    return { status: 404, body: {} };
+  });
+  const size = 20 * 1024 * 1024;
+  const c = ctx([{ id: 3, kind: 'video', mime: 'video/mp4', bytes: size }], { account: { id: 'board-7', extra: {} } });
+
+  // The first steps register and record the try (checkpoint) before any bytes are sent.
+  let r = await pinterest.publish(c);
+  c.state = r.state;
+  r = await pinterest.publish(c);
+  assert.equal(r.checkpoint, true);
+  assert.equal(r.state.tries, 1);
+  assert.equal(upload, null);
+  c.state = r.state;
+
+  const done = await runToEnd(pinterest, c);
+  assert.deepEqual(done, { status: 'published', external_id: '9001', url: 'https://www.pinterest.com/pin/9001/' });
+
+  // The upload is one multipart POST: the signed fields first, the file last, with an exact length.
+  assert.match(upload.headers['Content-Type'], /^multipart\/form-data; boundary=/);
+  const chunks = [];
+  for await (const part of upload.body) chunks.push(Buffer.from(part));
+  const sent = Buffer.concat(chunks);
+  assert.equal(Number(upload.headers['Content-Length']), sent.length);
+  const text = sent.toString('latin1');
+  assert.ok(text.indexOf('name="policy"') < text.indexOf('name="file"'), 'fields before the file');
+  assert.ok(sent.length > size && sent.length < size + 2000);
+
+  const pin = JSON.parse(calls.find((k) => k.url.endsWith('/v5/pins')).init.body);
+  assert.deepEqual(pin.media_source, { source_type: 'video_id', media_id: '555', cover_image_key_frame_time: 1 });
+  assert.equal(pin.board_id, 'board-7');
+});
+
+test('Pinterest video: gives up with a clear reason after 3 cut-off upload tries', async () => {
+  const { pinterest } = await import('../../server/networks/pinterest.js');
+  const c = ctx([{ id: 4, kind: 'video', mime: 'video/mp4', bytes: 1000 }]);
+  c.state = { mediaId: '1', uploadUrl: 'https://u.example/', params: {}, tries: 3, checks: 0, triedAt: 0 };
+  await assert.rejects(pinterest.publish(c), (e) => e.permanent && /in 3 tries/.test(e.message));
+});

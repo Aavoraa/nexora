@@ -81,5 +81,5 @@ Status: ✅ Cadence has it · 🟡 partial · ⬜ missing. Effort is a rough est
 
 ## Update 03-12-2026 (D18)
 
-- **Item 2 (OAuth connections): built** for Facebook, Instagram, Threads, LinkedIn, YouTube, X and Pinterest. TikTok is not built yet.
+- **Item 2 (OAuth connections): built** for Facebook, Instagram, Threads, LinkedIn, YouTube, X and Pinterest (image and video Pins). TikTok is not built yet.
 - **Item 9 (per-network status): built.** Each channel gets its own delivery status with a link to the live post. There is no "publish now" button yet; schedule a time a minute ahead instead.

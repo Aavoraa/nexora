@@ -2,7 +2,8 @@
 //   authorizeUrl({clientId, redirectUri, state, challenge, creds}) → URL of the network's consent screen
 //   exchange({clientId, clientSecret, code, redirectUri, verifier}) → token object
 //   accounts(token, creds) → [{id, name, url, token, extra}]: the Pages/accounts/boards the person can pick
-//   publish(ctx) → {status:'published', external_id, url} | {status:'continue', state, delay}
+//   publish(ctx) → {status:'published', external_id, url} | {status:'continue', state, delay, checkpoint?}
+//     (checkpoint: save the state now, before a step that may be cut off, then continue)
 //   optional: pkce, refreshDue(token), refresh(token, creds)
 // Errors are NetworkError (server/networks/http.js).
 import { facebook, instagram } from './meta.js';
