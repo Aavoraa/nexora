@@ -1,11 +1,13 @@
 // Setup: credentials for social networks and messaging providers (PRD Features 9 and 12).
 // Admins save their own developer-app details here. They are encrypted at rest and never
-// returned to the browser. Connecting (OAuth) and delivery adapters are not built yet.
+// returned to the browser. Social networks connect through server/connections.js (OAuth) and publish
+// through server/networks/*; messaging delivery adapters are not built yet.
 import crypto from 'node:crypto';
 import express from 'express';
 import { many, one, pool, logActivity } from './db.js';
 import { requireRole } from './auth.js';
 import { PLATFORMS } from './platforms.js';
+import { NETWORKS, NOT_AVAILABLE } from './networks/index.js';
 
 export const integrations = express.Router();
 
@@ -68,10 +70,11 @@ export const CATALOGUE = {
       steps: ['Sign up for the X developer portal. Posting requires a paid API access tier.',
         'Create a project and app, and enable OAuth 2.0 with read and write permissions.',
         'Copy the OAuth 2.0 Client ID and Client secret here.'] },
-    linkedin: { supports: ['text', 'image', 'video'], fields: OAUTH_FIELDS, portal: 'https://www.linkedin.com/developers/apps',
+    linkedin: { supports: ['text', 'image', 'video'], providers: ['Personal profile', 'Company pages'],
+      fields: [['provider', 'Post as'], ...OAUTH_FIELDS], portal: 'https://www.linkedin.com/developers/apps',
       steps: ['Create an app in LinkedIn Developers and link it to your company page.',
-        'Request access to the posting products (Community Management API for company pages).',
-        'Copy the Client ID and Client secret from the Auth tab here.'] },
+        'Add the "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect" products. For company pages, also request the Community Management API.',
+        'On the Auth tab, add the redirect URL shown on this card, then copy the Client ID and Client secret here.'] },
     threads: { supports: ['text', 'image', 'video'], fields: META_FIELDS, portal: 'https://developers.facebook.com/apps/',
       steps: ['Create an app in Meta for Developers with the Threads API use case.',
         'Request the Threads publishing permission through App Review.',
@@ -110,6 +113,10 @@ const labelFor = (kind, key) => CATALOGUE[kind][key].label || PLATFORMS[key]?.la
 async function describe(workspaceId) {
   const saved = await many(`SELECT i.kind, i.key, i.hint, i.updated_at, u.display_name AS updated_by_name
     FROM integration_credentials i LEFT JOIN users u ON u.id = i.updated_by WHERE i.workspace_id = $1`, [workspaceId]);
+  const channels = await many(`SELECT c.id, c.platform, c.handle, b.name AS brand_name, cc.account_name, cc.account_url,
+      cc.status AS connection, cc.last_error, cc.connected_at
+    FROM channels c JOIN brands b ON b.id = c.brand_id LEFT JOIN channel_connections cc ON cc.channel_id = c.id
+    WHERE b.workspace_id = $1 ORDER BY b.name, c.id`, [workspaceId]);
   const out = {};
   for (const [kind, items] of Object.entries(CATALOGUE)) {
     out[kind] = Object.entries(items).map(([key, it]) => {
@@ -119,8 +126,12 @@ async function describe(workspaceId) {
         providers: it.providers || null,
         fields: it.fields.map(([name, label, secret]) => ({ name, label, secret: !!secret })),
         configured: !!s, hint: s?.hint || '', updated_at: s?.updated_at || null, updated_by: s?.updated_by_name || null,
-        // Neither OAuth connection nor delivery adapters exist yet.
-        available: false, connected: false,
+        available: kind === 'social' && !!NETWORKS[key],
+        unavailable_reason: kind === 'social' ? (NOT_AVAILABLE[key] || null) : 'Message delivery is being built next; until then messages are logged, not sent.',
+        channels: kind === 'social' ? channels.filter((c) => c.platform === key).map((c) => ({
+          id: c.id, handle: c.handle, brand: c.brand_name, connection: c.connection || null,
+          account_name: c.account_name || '', account_url: c.account_url || '', last_error: c.last_error || '', connected_at: c.connected_at || null,
+        })) : [],
       };
     });
   }
@@ -170,7 +181,6 @@ integrations.delete('/:kind/:key', requireRole('admin'), ah(async (req, res) => 
 integrations.post('/:kind/:key/connect', requireRole('admin'), ah(async (req) => {
   spec(req.params.kind, req.params.key);
   const name = labelFor(req.params.kind, req.params.key);
-  fail(501, req.params.kind === 'social'
-    ? `Connecting ${name} isn't available yet. The sign-in flow with ${name} is still being built (it also needs your app approved by ${name}). Your saved details will be used once it's ready.`
-    : `Sending by ${name} isn't available yet. The ${name} delivery connection is still being built; until then messages are logged, not delivered.`);
+  if (req.params.kind === 'social') fail(400, `Connect ${name} from one of your brand channels on the Setup page.`);
+  fail(501, `Sending by ${name} isn't available yet. The ${name} delivery connection is still being built; until then messages are logged, not delivered.`);
 }));

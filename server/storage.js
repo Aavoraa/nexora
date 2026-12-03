@@ -61,6 +61,19 @@ export function viewUrl(key, ttl = GET_TTL) {
   return `/media-store/${key}?exp=${exp}&sig=${sign('GET', key, exp)}`;
 }
 
+/** This app's public origin, for links that other services (social networks) fetch. */
+export function appOrigin() {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return `http://localhost:${process.env.PORT || 3000}`;
+}
+
+/** An absolute URL a social network can download the file from, valid for about `ttl` seconds. */
+export async function publicUrl(key, ttl = GET_TTL) {
+  if (DRIVER === 'blob') return blob.signedGetUrl(fileKey(key), ttl);
+  return `${appOrigin()}${viewUrl(key, ttl)}`;
+}
+
 /** Size in bytes, or null if the object doesn't exist. */
 export async function stat(key) {
   if (DRIVER === 'blob') return blob.stat(fileKey(key));

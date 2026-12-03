@@ -267,3 +267,11 @@ The sign-in page has three parts: a product hero with six feature tiles, an auto
 2. Switch **brand / All brands** and move between months with ‹ › or the month picker. Next is disabled on the current month.
 3. **Download PDF** → the browser's print dialog with a clean print layout → "Save as PDF".
 4. Months with no activity show zeros and "Nothing was published this month."
+
+## Flow 22 — Connect a network and publish for real (built)
+
+1. **Create the app:** on the network's developer site, create an app and add the redirect URL shown on the network's Setup card. The Guide lists the steps.
+2. **Save its details:** Setup → **Add details** → app ID and secret. For LinkedIn, also choose personal profile or company pages.
+3. **Connect a channel:** click **Connect** next to a brand channel. The network's own sign-in and consent screen opens. Back in Nexora, choose the Page, profile, organisation or board, then **Connect**. The channel shows "Posts to <account>".
+4. **Schedule as usual:** at the time, the post shows **Publishing**, then **Published**. The post's **Delivery** panel lists each network with **View post ↗**, or the network's reason if it failed.
+5. **When something fails:** an expired or revoked login shows "Needs connecting again" on Setup, with **Reconnect**. A failed post can be edited and rescheduled, and only the channels that failed are sent again.

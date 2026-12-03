@@ -347,6 +347,60 @@ CREATE TABLE IF NOT EXISTS ai_providers (
 );
 
 -- ---------- Setup: integration credentials (encrypted) ----------
+-- ---------- Real network connections and per-channel delivery ----------
+-- A brand channel linked to a real account (Page, profile, board…) on its network.
+CREATE TABLE IF NOT EXISTS channel_connections (
+  channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  network TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  account_name TEXT NOT NULL DEFAULT '',
+  account_url TEXT NOT NULL DEFAULT '',
+  extra JSONB NOT NULL DEFAULT '{}',
+  token_enc TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'connected' CHECK (status IN ('connected','reconnect')),
+  last_error TEXT NOT NULL DEFAULT '',
+  connected_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  connected_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  refreshed_at TIMESTAMPTZ
+);
+-- Short-lived state of a sign-in in progress (CSRF state, PKCE verifier, accounts to pick from).
+CREATE TABLE IF NOT EXISTS oauth_states (
+  id TEXT PRIMARY KEY,
+  workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  network TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  verifier TEXT,
+  accounts_enc TEXT,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+-- One row per post and channel: how delivery to that channel went.
+CREATE TABLE IF NOT EXISTS post_deliveries (
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('queued','working','published','failed','skipped')),
+  state JSONB NOT NULL DEFAULT '{}',
+  external_id TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, channel_id)
+);
+CREATE INDEX IF NOT EXISTS post_deliveries_due ON post_deliveries (next_at) WHERE status IN ('queued','working');
+-- Posts gain a 'publishing' status while their deliveries are under way.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'posts_status_check'
+                 AND pg_get_constraintdef(oid) LIKE '%publishing%') THEN
+    ALTER TABLE posts DROP CONSTRAINT IF EXISTS posts_status_check;
+    ALTER TABLE posts ADD CONSTRAINT posts_status_check
+      CHECK (status IN ('draft','pending','scheduled','publishing','published','failed'));
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS integration_credentials (
   workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('social','messaging')),

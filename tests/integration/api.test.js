@@ -529,28 +529,33 @@ describe('API', { skip }, () => {
   });
 
   describe('setup: integration credentials', () => {
-    test('everyone sees the catalogue; nothing is configured or connected yet', async () => {
+    test('everyone sees the catalogue; nothing is configured yet; all but TikTok can connect', async () => {
       const r = (await viewer.get('/integrations')).data;
       assert.equal(r.social.length, 8);
       assert.equal(r.messaging.length, 3);
       assert.equal(r.encryption_ready, true);
-      assert.ok(r.social.every((s) => !s.configured && !s.connected && !s.available));
+      assert.ok(r.social.every((s) => !s.configured));
+      assert.deepEqual(r.social.filter((s) => !s.available).map((s) => s.key), ['tiktok']);
+      assert.match(r.social.find((s) => s.key === 'tiktok').unavailable_reason, /TikTok/);
+      assert.ok(r.messaging.every((s) => !s.available));
+      assert.ok(r.social.find((s) => s.key === 'x').channels.some((c) => c.id === channelId && c.connection === null));
     });
 
     test('only admins save details, secrets never come back, storage is encrypted', async () => {
-      assert.equal((await editor.put('/integrations/social/linkedin', { client_id: 'a', client_secret: 'b' })).status, 403);
-      assert.equal((await owner.put('/integrations/social/linkedin', { client_id: '86abcd1234' })).status, 400);
-      const saved = await owner.put('/integrations/social/linkedin', { client_id: '86abcd1234', client_secret: 'TOP-SECRET-xyz' });
+      const as = 'Personal profile';
+      assert.equal((await editor.put('/integrations/social/linkedin', { provider: as, client_id: 'a', client_secret: 'b' })).status, 403);
+      assert.equal((await owner.put('/integrations/social/linkedin', { provider: as, client_id: '86abcd1234' })).status, 400);
+      const saved = await owner.put('/integrations/social/linkedin', { provider: as, client_id: '86abcd1234', client_secret: 'TOP-SECRET-xyz' });
       assert.equal(saved.status, 200);
       assert.equal(saved.data.configured, true);
-      assert.equal(saved.data.hint, '…1234');
+      assert.equal(saved.data.hint, 'Personal profile · …1234');
       const everything = JSON.stringify((await owner.get('/integrations')).data);
       assert.ok(!everything.includes('TOP-SECRET-xyz') && !everything.includes('86abcd1234'), 'no secret or full id in any response');
       const { rows } = await ctx.db.pool.query(`SELECT data_enc FROM integration_credentials WHERE key = 'linkedin'`);
       assert.ok(rows[0].data_enc.startsWith('v1:') && !rows[0].data_enc.includes('TOP-SECRET-xyz'));
 
       // Editing with the secret left blank keeps the saved secret.
-      assert.equal((await owner.put('/integrations/social/linkedin', { client_id: '86abcd9999', client_secret: '' })).data.hint, '…9999');
+      assert.equal((await owner.put('/integrations/social/linkedin', { provider: as, client_id: '86abcd9999', client_secret: '' })).data.hint, 'Personal profile · …9999');
       const { decrypt } = await import('../../server/integrations.js');
       const { rows: r2 } = await ctx.db.pool.query(`SELECT data_enc FROM integration_credentials WHERE key = 'linkedin'`);
       assert.equal(decrypt(r2[0].data_enc).client_secret, 'TOP-SECRET-xyz');
@@ -563,14 +568,165 @@ describe('API', { skip }, () => {
       assert.equal((await owner.put('/integrations/social/myspace', {})).status, 404);
     });
 
-    test('connect explains it is not available yet; other workspaces see nothing', async () => {
-      const c = await owner.post('/integrations/social/linkedin/connect');
+    test('messaging delivery is not available yet; other workspaces see nothing', async () => {
+      const c = await owner.post('/integrations/messaging/sms/connect');
       assert.equal(c.status, 501);
       assert.match(c.data.error, /isn't available yet/);
+      assert.equal((await owner.post('/integrations/social/linkedin/connect')).status, 400);
       const theirs = (await outsider.get('/integrations')).data;
       assert.ok(theirs.social.every((s) => !s.configured));
       assert.equal((await owner.del('/integrations/social/linkedin')).status, 200);
       assert.equal((await owner.get('/integrations')).data.social.find((s) => s.key === 'linkedin').configured, false);
+    });
+  });
+
+  describe('real network connections (LinkedIn, networks faked)', () => {
+    const realFetch = globalThis.fetch;
+    const calls = [];
+    let handler = () => ({ status: 500, body: {} });
+    const origin = () => ctx.base.replace(/\/api$/, '');
+    let liChannel;
+    before(() => {
+      globalThis.fetch = async (url, init = {}) => {
+        const u = String(url);
+        if (u.startsWith('http://127.0.0.1')) return realFetch(url, init);
+        calls.push({ url: u, method: init.method || 'GET', headers: init.headers || {}, body: init.body });
+        const r = handler(u, init);
+        return new Response(r.body === undefined ? null : JSON.stringify(r.body),
+          { status: r.status || 200, headers: { 'content-type': 'application/json', ...(r.headers || {}) } });
+      };
+    });
+    after(() => { globalThis.fetch = realFetch; });
+    const callback = (who, query) => realFetch(`${origin()}/oauth/callback/linkedin?${new URLSearchParams(query)}`,
+      { redirect: 'manual', headers: { cookie: who.cookie() } });
+
+    test('connect: admin starts, the same signed-in user must finish, then picks the account', async () => {
+      await owner.put('/integrations/social/linkedin', { provider: 'Personal profile', client_id: 'li-client-77', client_secret: 'li-secret' });
+      liChannel = (await owner.post(`/brands/${brandId}/channels`, { platform: 'linkedin', handle: 'asha' })).data;
+      assert.equal((await editor.post('/integrations/social/linkedin/oauth/start', { channel_id: liChannel.id })).status, 403);
+      assert.equal((await owner.post('/integrations/social/facebook/oauth/start', { channel_id: liChannel.id })).status, 400, 'wrong network for channel');
+      assert.equal((await owner.post('/integrations/social/tiktok/oauth/start', { channel_id: liChannel.id })).status, 501);
+
+      const start = await owner.post('/integrations/social/linkedin/oauth/start', { channel_id: liChannel.id });
+      assert.equal(start.status, 200);
+      const auth = new URL(start.data.url);
+      assert.equal(auth.origin + auth.pathname, 'https://www.linkedin.com/oauth/v2/authorization');
+      assert.equal(auth.searchParams.get('client_id'), 'li-client-77');
+      assert.match(auth.searchParams.get('redirect_uri'), /\/oauth\/callback\/linkedin$/);
+      assert.equal(auth.searchParams.get('scope'), 'openid profile w_member_social');
+      const state = auth.searchParams.get('state');
+
+      // Someone else's browser can't complete it.
+      const stranger = await callback(outsider, { code: 'c1', state });
+      assert.match(stranger.headers.get('location'), /#\/setup\/error-/);
+
+      handler = (u) => {
+        if (u.includes('/oauth/v2/accessToken')) return { body: { access_token: 'li-access-token', expires_in: 5184000 } };
+        if (u.endsWith('/v2/userinfo')) return { body: { sub: 'abc123', name: 'Asha Rao' } };
+        return { status: 404, body: {} };
+      };
+      const back = await callback(owner, { code: 'c1', state });
+      assert.equal(back.status, 302);
+      assert.equal(back.headers.get('location'), `/#/setup/pick-${state}`);
+      const exchange = calls.find((c) => c.url.includes('accessToken'));
+      assert.match(exchange.body, /client_secret=li-secret/);
+
+      const choices = await owner.get(`/integrations/oauth/${state}`);
+      assert.deepEqual(choices.data.accounts.map((a) => a.id), ['urn:li:person:abc123']);
+      assert.ok(!JSON.stringify(choices.data).includes('li-access-token'), 'tokens never reach the browser');
+      assert.equal((await owner.post(`/integrations/oauth/${state}/pick`, { account_id: 'urn:li:person:nope' })).status, 400);
+      assert.equal((await owner.post(`/integrations/oauth/${state}/pick`, { account_id: 'urn:li:person:abc123' })).status, 200);
+      assert.equal((await owner.get(`/integrations/oauth/${state}`)).status, 404, 'single use');
+
+      const li = (await owner.get('/integrations')).data.social.find((s) => s.key === 'linkedin');
+      const ch = li.channels.find((c) => c.id === liChannel.id);
+      assert.equal(ch.connection, 'connected');
+      assert.match(ch.account_name, /Asha Rao/);
+      const { rows } = await ctx.db.pool.query('SELECT token_enc FROM channel_connections WHERE channel_id = $1', [liChannel.id]);
+      assert.ok(rows[0].token_enc.startsWith('v1:') && !rows[0].token_enc.includes('li-access-token'));
+    });
+
+    const dueNow = async (content, channels) => {
+      const p = (await newPost(editor, content, channels)).data;
+      await editor.post(`/posts/${p.id}/schedule`, { scheduled_at: new Date(Date.now() + 60_000).toISOString() });
+      await ctx.db.pool.query(`UPDATE posts SET scheduled_at = now() - interval '1 second' WHERE id = $1`, [p.id]);
+      return p;
+    };
+
+    test('publishing: really posts to the connected channel, skips the unconnected one', async () => {
+      calls.length = 0;
+      handler = (u) => (u === 'https://api.linkedin.com/rest/posts'
+        ? { status: 201, headers: { 'x-restli-id': 'urn:li:share:7001' } } : { status: 404, body: {} });
+      const p = await dueNow('Rates (fixed) are down #homeloans', [liChannel.id, channelId]);
+      await ctx.publisher.runDuePosts();
+      const after = (await editor.get(`/posts/${p.id}`)).data;
+      assert.equal(after.status, 'published');
+      const byPlatform = Object.fromEntries(after.deliveries.map((d) => [d.platform, d]));
+      assert.equal(byPlatform.linkedin.status, 'published');
+      assert.equal(byPlatform.linkedin.url, 'https://www.linkedin.com/feed/update/urn:li:share:7001/');
+      assert.equal(byPlatform.x.status, 'skipped');
+      assert.match(byPlatform.x.error, /not connected/);
+
+      const sent = calls.find((c) => c.url.endsWith('/rest/posts'));
+      assert.equal(sent.headers.Authorization, 'Bearer li-access-token');
+      assert.equal(sent.headers['Linkedin-Version'], '202611');
+      const body = JSON.parse(sent.body);
+      assert.equal(body.author, 'urn:li:person:abc123');
+      assert.equal(body.commentary, 'Rates \\(fixed\\) are down #homeloans');
+    });
+
+    test('a revoked login fails the post with the reason and flags the channel to reconnect', async () => {
+      handler = () => ({ status: 401, body: { message: 'Invalid access token', status: 401 } });
+      const p = await dueNow('this one fails', [liChannel.id]);
+      await ctx.publisher.runDuePosts();
+      const after = (await editor.get(`/posts/${p.id}`)).data;
+      assert.equal(after.status, 'failed');
+      assert.match(after.review_note, /linkedin: LinkedIn rejected the saved login/);
+      const ch = (await owner.get('/integrations')).data.social.find((s) => s.key === 'linkedin').channels.find((c) => c.id === liChannel.id);
+      assert.equal(ch.connection, 'reconnect');
+      // While it needs reconnecting, new posts skip it rather than retrying a dead login.
+      const q = await dueNow('skipped while disconnected', [liChannel.id]);
+      await ctx.publisher.runDuePosts();
+      assert.match((await editor.get(`/posts/${q.id}`)).data.deliveries[0].error, /connected again/);
+    });
+
+    test('a retried post is not sent again where it already went out', async () => {
+      await ctx.db.pool.query("UPDATE channel_connections SET status = 'connected' WHERE channel_id = $1", [liChannel.id]);
+      const fb = (await owner.post(`/brands/${brandId}/channels`, { platform: 'facebook', handle: 'page' })).data;
+      // Pretend Facebook is connected, and make it fail while LinkedIn succeeds.
+      const { encrypt } = await import('../../server/integrations.js');
+      await owner.put('/integrations/social/facebook', { client_id: 'fb-app', client_secret: 'fb-secret' });
+      await ctx.db.pool.query(`INSERT INTO channel_connections (channel_id, workspace_id, network, account_id, account_name, token_enc)
+        SELECT $1, workspace_id, 'facebook', 'page-1', 'Acme Page', $2 FROM brands WHERE id = $3`, [fb.id, encrypt({ access_token: 'page-token' }), brandId]);
+      calls.length = 0;
+      handler = (u) => (u.endsWith('/rest/posts') ? { status: 201, headers: { 'x-restli-id': 'urn:li:share:8001' } }
+        : u.includes('/page-1/feed') ? { status: 400, body: { error: { message: 'Duplicate status message' } } } : { status: 404, body: {} });
+      const p = await dueNow('two networks', [liChannel.id, fb.id]);
+      await ctx.publisher.runDuePosts();
+      let after = (await editor.get(`/posts/${p.id}`)).data;
+      assert.equal(after.status, 'failed');
+      assert.match(after.review_note, /facebook: Facebook: Duplicate status message/);
+
+      // Fix and retry: only Facebook is attempted again.
+      calls.length = 0;
+      handler = (u) => (u.includes('/page-1/feed') ? { body: { id: 'page-1_99' } } : { status: 500, body: {} });
+      await editor.patch(`/posts/${p.id}`, {});
+      await editor.post(`/posts/${p.id}/schedule`, { scheduled_at: new Date(Date.now() + 60_000).toISOString() });
+      await ctx.db.pool.query(`UPDATE posts SET scheduled_at = now() - interval '1 second' WHERE id = $1`, [p.id]);
+      await ctx.publisher.runDuePosts();
+      after = (await editor.get(`/posts/${p.id}`)).data;
+      assert.equal(after.status, 'published');
+      assert.ok(!calls.some((c) => c.url.includes('linkedin.com')), 'LinkedIn not posted twice');
+      assert.equal(after.deliveries.find((d) => d.platform === 'facebook').url, 'https://www.facebook.com/page-1_99');
+      assert.equal((await editor.patch(`/posts/${p.id}`, { content: 'x' })).status, 400);
+    });
+
+    test('disconnecting removes the connection; other workspaces cannot touch it', async () => {
+      assert.equal((await outsider.del(`/integrations/connections/${liChannel.id}`)).status, 404);
+      assert.equal((await editor.del(`/integrations/connections/${liChannel.id}`)).status, 403);
+      assert.equal((await owner.del(`/integrations/connections/${liChannel.id}`)).status, 200);
+      const { rows } = await ctx.db.pool.query('SELECT 1 FROM channel_connections WHERE channel_id = $1', [liChannel.id]);
+      assert.equal(rows.length, 0);
     });
   });
 

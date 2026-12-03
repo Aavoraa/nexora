@@ -65,6 +65,21 @@ Use `npm run dev` to restart automatically when files change.
 
 **Media uploads:** connect a **Blob** store to the project (Vercel → Storage → Create → Blob, access **Private**). Vercel then sets `BLOB_READ_WRITE_TOKEN`, and Nexora stores media there as private files: the browser uploads straight to Blob with a token limited to that one file, and view links are short-lived. Without a Blob store, files go to local disk, which on Vercel is temporary. After changing the `@vercel/blob` version, run `npm run vendor` to rebuild `public/js/vendor/blob-client.js`.
 
+## Connecting social networks
+
+Each workspace connects its **own** developer apps, which are reviewed by each network:
+
+| Network | Developer site | What to set up |
+|---|---|---|
+| Facebook / Instagram | developers.facebook.com | An app with Facebook Login for Business, plus the Pages and Instagram content-publishing permissions (App Review and Business Verification). Instagram must be a professional account linked to a Page. |
+| Threads | developers.facebook.com | A Threads API app with `threads_basic` and `threads_content_publish`. |
+| LinkedIn | linkedin.com/developers | "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect". For company pages, also the Community Management API (choose "Company pages" in Setup). |
+| YouTube | console.cloud.google.com | YouTube Data API v3, an OAuth client of type "Web application", and a consent screen. |
+| X | developer.x.com | OAuth 2.0 with read and write permissions. Posting needs a paid API plan. |
+| Pinterest | developers.pinterest.com | An app with `pins:write` and `boards:read` (Standard access for public Pins). |
+
+In every app, add the **redirect URL** shown on the network's Setup card: `<your site>/oauth/callback/<network>`. Set `APP_URL` if the site is reached through more than one address.
+
 ## Layout
 
 ```

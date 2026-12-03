@@ -270,7 +270,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Partial.** The scheduler is built. The Setup page stores each network's app credentials, encrypted (31-10-2026). The OAuth connection and publishing adapters are not started, so publishing is simulated. |
+| Status | **Built (03-12-2026), not yet run against live network apps.** Real OAuth connection and publishing for Facebook Pages, Instagram (professional accounts), Threads, LinkedIn (profile or company pages), YouTube, X and Pinterest (image Pins). Per-channel delivery status with links to the live posts. TikTok, Pinterest video Pins and messaging delivery are not built. Each network needs the customer's own developer app, and Meta, LinkedIn, Google, X and Pinterest review apps before they can post for others. |
 | Purpose | Send due posts to the real networks. |
 | User Flow | Admin connects an account through the network's OAuth. At the scheduled time the publisher sends the post and records the result. |
 | Inputs | OAuth tokens per channel. |
@@ -485,6 +485,7 @@ No preference was stated for Q2–Q8, so each one takes the **proposed default**
 | D15 | Link in bio and tracked links? (**user decision**) | Yes, built now: each brand gets a public link page and the workspace can create short links with UTM tags. Clicks are counted by Cadence. | Requested by the user, 31-10-2026 | New "Link in bio" page (Feature 14). Adds to the D13 timeline risk (about 4–5 developer-days). |
 | D16 | Reports and Library pages? (**user decision**) | Yes, built now: a monthly report per brand or for all brands, with a PDF download, and a content library of reusable posts that can be marked pre-approved. | Requested by the user, 31-10-2026 | New Features 15 and 16. Scheduled email reports wait for email delivery (D5). Adds to the D13 timeline risk (about 5–6 developer-days). |
 | D17 | Product name? (**user decision**) | The website is called **Nexora** (was Cadence). Visible names are changed: page title, logo, sign-in page, public link pages and report header. Internal names (package, database, file names) stay as they are. Earlier docs still say Cadence and mean the same product. | Requested by the user, 31-10-2026 | Branding only. No behaviour change. |
+| D18 | Real publishing to the networks? (**user decision**) | Yes: build the OAuth connection and publishing for Meta (Facebook, Instagram, Threads) and LinkedIn first, then the other networks. Built: Facebook, Instagram, Threads, LinkedIn, YouTube, X, Pinterest (images). Deferred: TikTok (its posting rules need composer changes and its docs were unreachable), Pinterest video, SMS/WhatsApp/email delivery. | Requested by the user, 03-12-2026 | Feature 9. Channels that are not connected are recorded as "not sent", so planning still works without connections. |
 | D18 | Must a brand have a GSTIN? (**user decision**) | Yes: adding a brand requires a valid GSTIN, checked for format and check character. Brands that already exist (including each workspace's sign-up default brand) keep working without one and can add it later. GSTINs need not be unique, because several officers' brands can share the branch's registration. | Requested by the user, 02-11-2026 | Feature 3. New `brands.gstin` column. |
 | D8 | Product analytics tool? | None. Metrics come from Cadence's own database, in an owner-only report. | No tracking scripts, no extra cost, no privacy disclosure needed | §9, Feature 8 |
 
@@ -534,3 +535,15 @@ The feature/product is complete when:
 - **Save to library** in the post editor stores the current text and first media file as a new item.
 - **Pre-approved**: only users who can approve posts can set or remove it. If an editor without approval rights changes the text or media, the mark is removed. Using a pre-approved item does not skip post approval.
 - Viewers can browse but not add, edit, delete or use items.
+
+### Feature 9 addendum: how publishing works (D18, built 03-12-2026)
+
+- **Connect:** Setup → a network's card shows the redirect URL to register in the network's developer app. After the app's details are saved, **Connect** next to a brand channel opens the network's own consent screen. Coming back, the person picks the Page, profile, organisation or board the channel should post to.
+- **Publish:** at the scheduled time the post becomes **Publishing** and gets one delivery per channel. Connected channels are sent through that network's adapter. Channels that aren't connected are recorded as "Not sent". The post becomes **Published** when every channel is done, or **Failed** with each network's reason. Retrying a failed post does not re-send to channels where it already went out.
+- **Network specifics:**
+  - **Instagram** needs a JPEG photo or a video (Reel), and a carousel holds up to 10 photos.
+  - **YouTube** needs a video; the title is the first line of the text.
+  - **X** allows up to 4 photos or 1 video.
+  - **Pinterest** posts image Pins to the chosen board.
+  - **LinkedIn** posts as the person or, with the Community Management API, as a company page. Its logins last 60 days unless the app is an approved partner.
+- **Long work is resumable:** video uploads go in parts and network processing is checked again later, so nothing depends on one long request.

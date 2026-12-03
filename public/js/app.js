@@ -91,7 +91,7 @@ const toLocalInput = (d) => {
 };
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const STATUS_LABEL = { draft: 'Draft', pending: 'Awaiting approval', scheduled: 'Scheduled', published: 'Published', failed: 'Failed' };
+const STATUS_LABEL = { draft: 'Draft', pending: 'Awaiting approval', scheduled: 'Scheduled', publishing: 'Publishing', published: 'Published', failed: 'Failed' };
 const status = (s) => `<span class="status ${s}">${STATUS_LABEL[s] || s}</span>`;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -1173,7 +1173,7 @@ views.compose = async (arg = '') => {
     state.brandId = post.brand_id;
   }
   const b = brand();
-  const editable = can.edit() && (!post || post.status !== 'published');
+  const editable = can.edit() && (!post || !['published', 'publishing'].includes(post.status));
   const selected = new Set(post ? post.channel_ids : b.channels.map((c) => c.id));
   const day = params.get('day');
   const defaultWhen = post?.scheduled_at ? new Date(post.scheduled_at)
@@ -1186,6 +1186,8 @@ views.compose = async (arg = '') => {
       <div class="stack">
         ${post?.review_note ? `<div class="note"><strong>${post.status === 'failed' ? 'Publishing failed' : 'Reviewer note'}:</strong> ${esc(post.review_note)}</div>` : ''}
         ${post?.status === 'pending' ? `<div class="note">Awaiting approval for ${fmtDateTime(post.scheduled_at)}.</div>` : ''}
+        ${post?.status === 'publishing' ? '<div class="note">Being published now. Each network’s result appears below as it finishes.</div>' : ''}
+        ${deliveriesHtml(post)}
         <div class="card stack">
           <div>
             <h2>Channels</h2>
@@ -2280,23 +2282,68 @@ function bindAiSetup(ai) {
   renderForm();
 }
 
-views.setup = async () => {
+const DELIVERY_LABEL = { queued: 'Queued', working: 'Sending…', published: 'Posted', failed: 'Failed', skipped: 'Not sent' };
+
+/** Per-channel delivery results of a post (composer). */
+function deliveriesHtml(post) {
+  if (!post?.deliveries?.length) return '';
+  return `<div class="card stack"><h2>Delivery</h2><div class="deliveries">${post.deliveries.map((d) => `
+    <div class="delivery ${d.status}">${netLogo(d.platform, 18)}<div class="grow"><strong>${esc(state.platforms[d.platform]?.label || d.platform)}</strong>
+      <span class="muted small">@${esc(d.handle)}</span>${d.error ? `<div class="small delivery-error">${esc(d.error)}</div>` : ''}</div>
+      ${d.url ? `<a class="sm-link" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">View post ↗</a>` : ''}
+      <span class="pill-muted ${d.status === 'published' ? 'ok' : d.status === 'failed' ? 'amber' : ''}">${DELIVERY_LABEL[d.status] || d.status}</span></div>`).join('')}</div></div>`;
+}
+
+/** After a network sends the person back: choose which Page/account the channel posts to. */
+async function finishConnect(arg) {
+  history.replaceState(null, '', '#/setup');
+  if (arg.startsWith('error-')) {
+    openDialog('Connection not completed', `<p style="margin:0">${esc(decodeURIComponent(arg.slice(6)))}</p>`, async () => {}, 'OK');
+    return;
+  }
+  const id = arg.slice(5);
+  let info;
+  try { info = await api(`/integrations/oauth/${id}`); } catch (err) { toast(err.message, true); return; }
+  openDialog(`Connect ${info.label}`, `
+    <p class="muted small" style="margin:0">Choose where posts for <strong>${esc(info.channel.brand)}</strong> · @${esc(info.channel.handle)} go.</p>
+    <div class="pick-list">${info.accounts.map((a, i) => `<label class="pick-item"><input type="radio" name="account" value="${esc(a.id)}" ${i === 0 ? 'checked' : ''}>
+      <span class="grow">${esc(a.name)}</span>${a.url ? `<a class="small" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">open ↗</a>` : ''}</label>`).join('')}</div>`,
+  async (form) => {
+    const r = await api(`/integrations/oauth/${id}/pick`, { method: 'POST', body: { account_id: form.elements.namedItem('account').value } });
+    toast(`Connected to ${r.account.name}`);
+    route();
+  }, 'Connect');
+}
+
+views.setup = async (arg = '') => {
   const [data, aiSettings] = await Promise.all([api('/integrations'), api('/ai/settings')]);
   const admin = can.admin();
+  const channelRows = (it) => it.channels.length ? `<ul class="conn-list">${it.channels.map((c) => `<li>
+      <span class="conn-dot ${c.connection || 'none'}"></span>
+      <div class="grow"><strong>${esc(c.brand)}</strong> <span class="muted small">@${esc(c.handle)}</span>
+        <div class="small ${c.connection === 'reconnect' ? 'delivery-error' : 'muted'}">${c.connection === 'connected' ? `Posts to ${c.account_url ? `<a href="${esc(c.account_url)}" target="_blank" rel="noopener noreferrer">${esc(c.account_name)}</a>` : esc(c.account_name)}`
+          : c.connection === 'reconnect' ? `Needs connecting again: ${esc(c.last_error || 'login expired')}` : 'Not connected: posts are recorded, not sent'}</div></div>
+      ${admin && it.available ? `<button class="sm ${c.connection === 'connected' ? '' : 'primary'}" data-connect="${c.id}" ${it.configured ? '' : 'disabled title="Add the app details first"'}>${c.connection === 'connected' ? 'Reconnect' : 'Connect'}</button>
+        ${c.connection ? `<button class="sm ghost danger" data-disconnect="${c.id}">Disconnect</button>` : ''}` : ''}</li>`).join('')}</ul>`
+    : `<p class="muted small" style="margin:0">No ${esc(it.label)} channels yet. ${admin ? 'Add one under <a href="#/brands">Brands &amp; channels</a>.' : ''}</p>`;
   const card = (kind, it) => `
     <article class="setup-card ${it.configured ? 'saved' : ''}" data-kind="${kind}" data-key="${it.key}">
       <div class="setup-top">
         <span class="setup-icon">${netLogo(it.key, 28) || SETUP_ICON[it.key]}</span>
         <div class="grow"><h3>${esc(it.label)}</h3><span class="muted small">Supports ${it.supports.map((s) => SUPPORT_LABEL[s] || s).join(', ')}</span></div>
-        <div class="setup-pills"><span class="pill-muted ${it.configured ? 'ok' : ''}">${it.configured ? 'Details saved' : 'Not connected'}</span>
-          <span class="pill-muted amber">Not available yet</span></div>
+        <div class="setup-pills"><span class="pill-muted ${it.configured ? 'ok' : ''}">${it.configured ? 'Details saved' : 'No details yet'}</span>
+          ${it.available ? (kind === 'social' && it.channels.some((c) => c.connection === 'connected') ? '<span class="pill-muted ok">Connected</span>' : '')
+            : '<span class="pill-muted amber">Coming soon</span>'}</div>
       </div>
       <p class="setup-note small">${NAV_ICON.settings}<span>${it.configured
-        ? `Details saved${it.hint ? ` (${esc(it.hint)})` : ''}${it.updated_by ? ` by ${esc(it.updated_by)}` : ''} on ${fmtDateTime(it.updated_at)}. ${kind === 'social' ? 'Connecting' : 'Delivery'} isn't available yet.`
-        : `Not set up yet. ${admin ? 'Add your own app’s details to get ready.' : 'Ask an admin to add the app’s details.'}`}</span></p>
+        ? `Details saved${it.hint ? ` (${esc(it.hint)})` : ''}${it.updated_by ? ` by ${esc(it.updated_by)}` : ''} on ${fmtDateTime(it.updated_at)}.${it.available ? '' : ` ${esc(it.unavailable_reason || '')}`}`
+        : `Not set up yet. ${admin ? 'Add your own app’s details first.' : 'Ask an admin to add the app’s details.'}${it.available ? '' : ` ${esc(it.unavailable_reason || '')}`}`}</span></p>
+      ${kind === 'social' && it.available ? `<div class="redirect-url small"><span class="muted">Redirect URL for your ${esc(it.label)} app</span>
+        <code>${esc(location.origin)}/oauth/callback/${it.key}</code><button class="sm" data-copy-callback="${it.key}">Copy</button></div>
+        ${channelRows(it)}` : ''}
       <div class="setup-actions">
         <button data-act="details" ${admin ? '' : 'disabled title="Only admins can add details"'}>${NAV_ICON.plus} ${it.configured ? 'Edit details' : 'Add details'}</button>
-        <button class="primary" data-act="connect" ${admin ? '' : 'disabled'}>${SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>')} Connect</button>
+        ${kind === 'social' ? '' : `<button class="primary" data-act="connect" ${admin ? '' : 'disabled'}>${SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>')} Connect</button>`}
         <button data-act="guide">${NAV_ICON.posts} Guide</button>
       </div>
     </article>`;
@@ -2304,8 +2351,8 @@ views.setup = async () => {
   shell('setup', 'Setup', '', `
     ${aiSetupHtml(aiSettings)}
     <div class="card ln-banner setup-banner">
-      <div class="row"><strong>Publishing and message delivery are still being built.</strong>
-        <span class="muted">You can save each app's details now, so everything is ready to connect once they are.</span></div>
+      <div class="row"><strong>Connect each network in three steps:</strong>
+        <span class="muted">1. Create your app on the network's developer site and add the redirect URL shown on its card. 2. Add the app's details here. 3. Click Connect next to each brand channel.</span></div>
       ${data.encryption_ready ? '' : '<p class="pc-overdue small" style="margin:10px 0 0">⚠ Saving details needs TOKEN_ENCRYPTION_KEY in .env (see .env.example).</p>'}
     </div>
     <section class="setup-section"><h2>${NAV_ICON.media} Social networks <span class="muted small">Where posts are published</span></h2>
@@ -2315,6 +2362,20 @@ views.setup = async () => {
   { eyebrow: 'Account', subtitle: 'Connect your social networks and the channels that send customer messages' });
 
   bindAiSetup(aiSettings);
+  if (/^(pick|error)-/.test(arg)) finishConnect(arg);
+  document.querySelectorAll('[data-copy-callback]').forEach((btn) => btn.onclick = () =>
+    copyText(`${location.origin}/oauth/callback/${btn.dataset.copyCallback}`, 'Redirect URL'));
+  document.querySelectorAll('[data-connect]').forEach((btn) => btn.onclick = () => act(btn, async () => {
+    const { it } = find(btn);
+    const r = await api(`/integrations/social/${it.key}/oauth/start`, { method: 'POST', body: { channel_id: Number(btn.dataset.connect) } });
+    location.href = r.url; // the network's own sign-in and consent screen
+  }));
+  document.querySelectorAll('[data-disconnect]').forEach((btn) => btn.onclick = () => act(btn, async () => {
+    if (!confirm('Disconnect this channel? Scheduled posts for it will be recorded but not sent until it is connected again.')) return;
+    await api(`/integrations/connections/${btn.dataset.disconnect}`, { method: 'DELETE', body: {} });
+    toast('Channel disconnected');
+    route();
+  }));
   const find = (el) => {
     const c = el.closest('[data-kind]');
     return { kind: c.dataset.kind, it: data[c.dataset.kind].find((x) => x.key === c.dataset.key) };

@@ -78,3 +78,8 @@ Status: ✅ Cadence has it · 🟡 partial · ⬜ missing. Effort is a rough est
 
 - **Item 15 (monthly report): partly built** as PRD Feature 15: a monthly report with a PDF download, from Cadence's own data. Scheduled email reports wait for email delivery (D5).
 - **Content library** (reusable, pre-approved posts): built as PRD Feature 16.
+
+## Update 03-12-2026 (D18)
+
+- **Item 2 (OAuth connections): built** for Facebook, Instagram, Threads, LinkedIn, YouTube, X and Pinterest. TikTok is not built yet.
+- **Item 9 (per-network status): built.** Each channel gets its own delivery status with a link to the live post. There is no "publish now" button yet; schedule a time a minute ahead instead.

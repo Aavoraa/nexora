@@ -156,3 +156,12 @@ Used when `BLOB_READ_WRITE_TOKEN` is set (a Blob store connected to the Vercel p
 - **Upload:** the server gives the browser a client token limited to one pathname (`ws/<workspace>/<random>`), the declared content type and the declared size. Overwriting is not allowed, and the token expires in 15 minutes. The store's read-write token never leaves the server.
 - **Viewing:** the app hands out only its own HMAC-signed, expiring `/media-store/…` links, the same as the disk driver. When one is opened, the server checks the signature and redirects (`no-store`) to a presigned Blob URL valid for at most 15 minutes.
 - Uploaded files are still checked from their own bytes (type, size, dimensions, length) before they become usable. A file that fails is deleted.
+
+## 16. Network connections (D18)
+
+- **OAuth state:** each sign-in gets a random single-use state that is bound to the user and the channel and expires in 15 minutes. The callback is accepted only from the same signed-in user (the session cookie is SameSite=Lax, so it is sent on the redirect back). X uses PKCE (S256).
+- **Tokens** (access and refresh) are encrypted with TOKEN_ENCRYPTION_KEY and never sent to the browser. Account choices shown to the person carry names and ids only. Refreshed tokens, including X's rotating refresh tokens, are saved encrypted again.
+- **Rejected logins:** a login the network rejects (HTTP 401, revoked or expired) marks the channel "needs connecting again". Later posts are recorded as not sent instead of retrying a dead login.
+- **Media for networks:** media is shared as short-lived presigned links (at most about an hour) to files that stay private.
+- **Who can do what:** only admins connect or disconnect channels. Every lookup is scoped to the caller's workspace.
+- **No double posting:** a delivery is claimed with a row lock and a lease. Two servers or overlapping runs never send the same delivery, and a retried post skips channels where it already published.

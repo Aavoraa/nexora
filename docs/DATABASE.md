@@ -220,3 +220,13 @@ Saving a page replaces its buttons, so click counts are kept per button only whi
 | `library_items` | Reusable posts | `workspace_id`, `brand_id` (null = all brands, cascade), `title`, `body`, `category`, `tags TEXT[]`, `media_id` → media (set null), `approved`, `approved_by`, `use_count`, `last_used_at`, `created_by`; index (workspace_id, updated_at DESC) |
 
 Reports (D16) add no tables. They read `posts`, `link_clicks`, `activity`, `media` and `loan_messages`.
+
+## Network connections and delivery (D18)
+
+| Table | Purpose | Key columns |
+|---|---|---|
+| `channel_connections` | A brand channel linked to a real account | `channel_id` PK → channels (cascade), `network`, `account_id`, `account_name`, `account_url`, `extra` JSONB, `token_enc` (AES-256-GCM, same format as integration credentials), `status` connected/reconnect, `last_error` |
+| `oauth_states` | A sign-in in progress (15 min) | `id` (random state), `user_id`, `channel_id`, `network`, `redirect_uri`, `verifier` (PKCE), `accounts_enc` (choices with tokens, encrypted), `expires_at` |
+| `post_deliveries` | One row per post and channel | PK (post_id, channel_id), `status` queued/working/published/failed/skipped, `state` JSONB (adapter progress: container ids, upload offsets), `external_id`, `url`, `error`, `attempts`, `next_at` (retry or lease time) |
+
+`posts.status` gains `publishing` (constraint replaced once by the migration).

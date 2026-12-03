@@ -184,3 +184,15 @@ Message `status`: `simulated` (no provider connected: logged, not delivered) · 
 | `GET /reports/monthly` | any | `month?` (YYYY-MM, default this month in the workspace time zone), `brand_id?` (omit for all brands) | `{month, current_month, timezone, brand, period{start,end}, totals{created, published, failed, link_clicks, approved, sent_back, ai_requests, media_uploaded, reminders_sent?}, previous{…same}, daily[{day, published}], by_platform[{platform, published}], by_author[{name, created, published}], by_brand[], published_posts[≤50], scheduled_ahead}` | 400 bad or future month · 404 brand |
 
 `reminders_sent` is present only when the workspace has loan reminders on. `approved`, `sent_back`, `ai_requests` and `media_uploaded` are workspace-wide.
+
+## Network connections (D18)
+
+| Method & path | Role | Body | Success | Errors |
+|---|---|---|---|---|
+| `POST /integrations/social/:network/oauth/start` | admin | `channel_id` | `{url}`: the network's consent screen | 400 wrong network for channel / app details missing · 404 channel · 501 network not available (TikTok) |
+| `GET /oauth/callback/:network` (public, needs the session cookie) | the user who started | network's `code`, `state` (or `error`) | 302 to `/#/setup/pick-<state>` | 302 to `/#/setup/error-<message>` |
+| `GET /integrations/oauth/:state` | admin (same user) | — | `{network, label, channel{id,handle,brand}, accounts[{id,name,url}]}` (no tokens) | 404 expired or used |
+| `POST /integrations/oauth/:state/pick` | admin (same user) | `account_id` | `{ok, account}`; the state is deleted | 400 not one of the listed accounts · 404 |
+| `DELETE /integrations/connections/:channelId` | admin | `{}` | `{ok}` | 404 |
+
+`GET /integrations` social items add `available`, `unavailable_reason` and `channels[{id, handle, brand, connection (null|'connected'|'reconnect'), account_name, account_url, last_error, connected_at}]`. Posts (`GET /posts/:id` and lists) add `deliveries[{channel_id, platform, handle, status ('queued'|'working'|'published'|'failed'|'skipped'), url, error, updated_at}]`. Post `status` can now be `publishing`; such posts cannot be edited or rescheduled.

@@ -12,6 +12,7 @@ import { normalizeGstin } from './gstin.js';
 import { loginLimit, registerLimit, aiLimit } from './ratelimit.js';
 import { loans } from './loans.js';
 import { integrations } from './integrations.js';
+import { connectionsApi } from './connections.js';
 import { linksApi } from './links.js';
 import { library } from './library.js';
 import { reports } from './reports.js';
@@ -313,7 +314,10 @@ api.put('/brands/:id/slots', requireRole('editor'), ah(async (req, res) => {
 const POST_COLUMNS = `
   p.id, p.brand_id, p.author_id, p.content, p.channel_ids, p.status,
   p.scheduled_at, p.published_at, p.approved_by, p.review_note, p.created_at, p.updated_at,
-  a.display_name AS author_name, ap.display_name AS approver_name, ${POST_MEDIA_SQL}`;
+  a.display_name AS author_name, ap.display_name AS approver_name, ${POST_MEDIA_SQL},
+  (SELECT COALESCE(json_agg(json_build_object('channel_id', d.channel_id, 'platform', ch.platform, 'handle', ch.handle,
+      'status', d.status, 'url', d.url, 'error', d.error, 'updated_at', d.updated_at) ORDER BY d.channel_id), '[]'::json)
+   FROM post_deliveries d JOIN channels ch ON ch.id = d.channel_id WHERE d.post_id = p.id) AS deliveries`;
 
 /** Replace raw media rows with their public shape (signed URLs, readiness). */
 const shapePost = (p) => ({ ...p, media: p.media.map(publicMedia) });
@@ -377,6 +381,7 @@ api.post('/posts', requireRole('editor'), ah(async (req, res) => {
 api.patch('/posts/:id', requireRole('editor'), ah(async (req, res) => {
   const p = await postFor(req, intId(req.params.id));
   if (p.status === 'published') fail(400, 'Published posts cannot be edited');
+  if (p.status === 'publishing') fail(400, 'This post is being published right now');
   const ws = await one('SELECT require_approval FROM workspaces WHERE id = $1', [req.user.workspace_id]);
   const channelIds = req.body.channel_ids === undefined ? null : await validChannels(p.brand_id, req.body.channel_ids);
   const mediaIds = req.body.media_ids === undefined ? null : await validMediaIds(req.user.workspace_id, req.body.media_ids);
@@ -405,6 +410,7 @@ api.delete('/posts/:id', requireRole('editor'), ah(async (req, res) => {
 /** Move a post to scheduled (or pending, when approval is required) at `when`. */
 async function schedulePost(req, p, when) {
   if (p.status === 'published') fail(400, 'This post is already published');
+  if (p.status === 'publishing') fail(400, 'This post is being published right now');
   if (!p.content.trim()) fail(400, 'Write something before scheduling');
   if (!p.channel_ids.length) fail(400, 'Pick at least one channel');
   if (!p.media.length) {
@@ -534,6 +540,7 @@ api.use('/reports', reports);
 
 // ---------- setup: integration credentials ----------
 
+api.use('/integrations', connectionsApi);
 api.use('/integrations', integrations);
 
 // ---------- analytics ----------

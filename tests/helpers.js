@@ -58,5 +58,6 @@ export function client(base) {
     put: (p, b = {}) => req('PUT', p, b),
     del: (p) => req('DELETE', p, {}),
     raw: req,
+    cookie: () => cookie,
   };
 }
