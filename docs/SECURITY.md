@@ -147,3 +147,12 @@ Rules:
 - Only users with `can_approve` can set or remove "pre-approved". An edit by anyone else to the text or media clears it, so an approved item can't be changed silently. Pre-approved items still go through normal post approval when the workspace requires it.
 - Reports are read-only and open to every role, viewers included, like Analytics. They contain no customer personal data: loan reminders appear only as a count.
 - The PDF is made by the user's own browser. No report data leaves Cadence.
+
+## 15. Media on Vercel Blob
+
+Used when `BLOB_READ_WRITE_TOKEN` is set (a Blob store connected to the Vercel project).
+
+- Blobs are **private**: there is no public URL.
+- **Upload:** the server gives the browser a client token limited to one pathname (`ws/<workspace>/<random>`), the declared content type and the declared size. Overwriting is not allowed, and the token expires in 15 minutes. The store's read-write token never leaves the server.
+- **Viewing:** the app hands out only its own HMAC-signed, expiring `/media-store/…` links, the same as the disk driver. When one is opened, the server checks the signature and redirects (`no-store`) to a presigned Blob URL valid for at most 15 minutes.
+- Uploaded files are still checked from their own bytes (type, size, dimensions, length) before they become usable. A file that fails is deleted.

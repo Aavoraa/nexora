@@ -1,15 +1,21 @@
 /**
  * Object storage behind signed, expiring URLs (ARCHITECTURE §3, SECURITY §8).
  *
- * This is the local-disk driver: files live under MEDIA_DIR and are read and written
- * through /media-store URLs carrying an HMAC signature, so it behaves like presigned
- * S3/R2 URLs. A cloud driver must implement the same exports.
+ * Two drivers behind the same exports:
+ * - local disk (default): files live under MEDIA_DIR and are read and written through
+ *   /media-store URLs carrying an HMAC signature, so it behaves like presigned S3/R2 URLs.
+ * - Vercel Blob (when BLOB_READ_WRITE_TOKEN is set): see storage-blob.js. View links are still
+ *   our signed /media-store URLs; they redirect to a short-lived private Blob URL.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
+import * as blob from './storage-blob.js';
+
+/** 'blob' when a Vercel Blob store is connected, else 'local'. */
+export const DRIVER = process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : 'local';
 
 // On Vercel only /tmp is writable, and it is per instance and temporary: real media needs object storage there.
 const ROOT = path.resolve(process.env.MEDIA_DIR || (process.env.VERCEL ? '/tmp/nexora-media' : path.join('data', 'media')));
@@ -27,10 +33,20 @@ export function newKey(workspaceId) {
 
 const sign = (...parts) => crypto.createHmac('sha256', SECRET).update(parts.join('\n')).digest('hex');
 const now = () => Math.floor(Date.now() / 1000);
+const fileKey = (key) => {
+  if (!KEY_RE.test(key)) throw new Error('Invalid storage key');
+  return key;
+};
 const fileFor = (key) => {
   if (!KEY_RE.test(key)) throw new Error('Invalid storage key');
   return path.join(ROOT, ...key.split('/'));
 };
+
+/** How the browser should send the file: a signed PUT URL (disk) or a Blob client upload. */
+export async function uploadTarget(key, mime, bytes) {
+  if (DRIVER === 'blob') return blob.uploadTarget(key, mime, bytes, PUT_TTL);
+  return { method: 'PUT', url: uploadUrl(key, bytes) };
+}
 
 /** URL the browser PUTs the file body to; rejects bodies over `maxBytes`. */
 export function uploadUrl(key, maxBytes, ttl = PUT_TTL) {
@@ -47,6 +63,7 @@ export function viewUrl(key, ttl = GET_TTL) {
 
 /** Size in bytes, or null if the object doesn't exist. */
 export async function stat(key) {
+  if (DRIVER === 'blob') return blob.stat(fileKey(key));
   try {
     return (await fsp.stat(fileFor(key))).size;
   } catch {
@@ -56,6 +73,7 @@ export async function stat(key) {
 
 /** Read `length` bytes from `start` (fewer at end of file). */
 export async function read(key, start, length) {
+  if (DRIVER === 'blob') return blob.read(fileKey(key), start, length);
   const fh = await fsp.open(fileFor(key), 'r');
   try {
     const buf = Buffer.alloc(length);
@@ -67,6 +85,7 @@ export async function read(key, start, length) {
 }
 
 export async function remove(key) {
+  if (DRIVER === 'blob') return blob.remove(fileKey(key));
   await fsp.rm(fileFor(key), { force: true });
 }
 
@@ -86,6 +105,7 @@ export function storageRouter() {
   const r = express.Router();
 
   r.put(/^\/(.+)$/, async (req, res) => {
+    if (DRIVER === 'blob') return res.status(404).json({ error: 'Uploads go straight to Blob storage' });
     const key = verified(req, 'PUT');
     if (!key) return res.status(403).json({ error: 'Upload link is invalid or has expired' });
     const max = Number(req.query.max);
@@ -122,6 +142,12 @@ export function storageRouter() {
   r.get(/^\/(.+)$/, (req, res) => {
     const key = verified(req, 'GET');
     if (!key) return res.status(403).end();
+    if (DRIVER === 'blob') {
+      blob.signedGetUrl(key).then(
+        (url) => res.set('Cache-Control', 'private, no-store').redirect(302, url),
+        (err) => { console.error('[media] blob link', err); res.status(502).end(); });
+      return;
+    }
     // sendFile handles Range requests, which video seeking needs.
     res.sendFile(fileFor(key), { headers: { 'Cache-Control': 'private, max-age=3600' } }, (err) => {
       if (err && !res.headersSent) res.status(404).end();

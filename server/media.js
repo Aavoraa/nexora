@@ -42,7 +42,7 @@ export async function listMedia(workspaceId) {
   return rows.map(publicMedia);
 }
 
-/** Register an upload and hand back the signed URL the browser PUTs the file to. */
+/** Register an upload and hand back how the browser should send the bytes (storage.uploadTarget). */
 export async function createUpload(user, { filename, mime, bytes }) {
   const kind = kindForMime(mime);
   if (!kind) throw httpError(400, 'Only MP4 or MOV videos, or JPG, PNG or WebP images');
@@ -54,7 +54,7 @@ export async function createUpload(user, { filename, mime, bytes }) {
     INSERT INTO media (workspace_id, uploaded_by, kind, storage_key, filename, mime, bytes)
     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
   [user.workspace_id, user.id, kind, key, String(filename || '').slice(0, 200), mime, bytes]);
-  return { media: publicMedia(m), upload: { method: 'PUT', url: storage.uploadUrl(key, bytes) } };
+  return { media: publicMedia(m), upload: await storage.uploadTarget(key, mime, bytes) };
 }
 
 async function reject(m, message) {

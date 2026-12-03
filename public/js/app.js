@@ -1075,7 +1075,20 @@ function putWithProgress(url, file, onProgress) {
 async function uploadFile(file, onProgress) {
   const mime = file.type || MIME_BY_EXT[file.name.split('.').pop().toLowerCase()] || '';
   const { media, upload } = await api('/media', { method: 'POST', body: { filename: file.name, mime, bytes: file.size } });
-  await putWithProgress(upload.url, file, onProgress);
+  if (upload.method === 'blob') {
+    // Hosted on Vercel: the bytes go straight to Blob storage with a single-file client token.
+    const { put } = await import('/js/vendor/blob-client.js');
+    try {
+      await put(upload.pathname, file, {
+        access: upload.access, token: upload.token, contentType: upload.contentType, multipart: upload.multipart,
+        onUploadProgress: (e) => onProgress(e.total ? e.loaded / e.total : 0),
+      });
+    } catch (err) {
+      throw new Error(`Upload failed: ${err.message || 'try again'}`);
+    }
+  } else {
+    await putWithProgress(upload.url, file, onProgress);
+  }
   return api(`/media/${media.id}/complete`, { method: 'POST', body: {} });
 }
 

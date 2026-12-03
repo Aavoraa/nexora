@@ -133,3 +133,5 @@ AGENTS.md      agent instructions (root, so coding tools find it)
 
 
 **AI providers (D14):** `server/aiproviders.js` is the only module that talks to AI services. Claude goes through the official Anthropic SDK. Gemini uses its REST `generateContent` API. Groq and OpenRouter use their OpenAI-compatible `/chat/completions`. Every provider returns the same `{drafts: []}` JSON (structured output or JSON mode where supported, plus an explicit shape in the prompt and tolerant extraction). `ai.js` builds the brief and calls `completeJson()` with the workspace's resolved provider.
+
+**Storage drivers:** `server/storage.js` exposes one interface (`uploadTarget`, `viewUrl`, `stat`, `read`, `remove`, `storageRouter`). It uses the local disk by default, and Vercel Blob (`server/storage-blob.js`) when `BLOB_READ_WRITE_TOKEN` is set. The browser's Blob upload code is the official SDK, bundled to `public/js/vendor/blob-client.js` by `npm run vendor` (esbuild, dev-only) and loaded only when the server asks for a Blob upload.

@@ -63,7 +63,7 @@ Use `npm run dev` to restart automatically when files change.
 
 **Background jobs:** serverless has no timers. Due posts are published when the app gets requests (at most once a minute per instance). `/api/cron/tick` publishes due posts, sends loan reminders and clears stale uploads. Vercel Cron calls it daily, the most the Hobby plan allows. For minute-level publishing without traffic, call it from an external scheduler with the header `Authorization: Bearer <CRON_SECRET>`.
 
-**Media uploads:** files are stored on local disk, which on Vercel is temporary and separate for each instance, so uploaded videos and images are **not kept** there. Real media hosting needs an object-storage driver (Vercel Blob, S3 or R2). Not built yet.
+**Media uploads:** connect a **Blob** store to the project (Vercel → Storage → Create → Blob, access **Private**). Vercel then sets `BLOB_READ_WRITE_TOKEN`, and Nexora stores media there as private files: the browser uploads straight to Blob with a token limited to that one file, and view links are short-lived. Without a Blob store, files go to local disk, which on Vercel is temporary. After changing the `@vercel/blob` version, run `npm run vendor` to rebuild `public/js/vendor/blob-client.js`.
 
 ## Layout
 
