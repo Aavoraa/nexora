@@ -6,8 +6,11 @@ pg.types.setTypeParser(1700, (v) => Number(v));
 // Keep DATE columns as 'YYYY-MM-DD' strings: they are calendar days, not instants.
 pg.types.setTypeParser(1082, (v) => v);
 
+// POSTGRES_URL is the name Vercel's database integrations (e.g. Supabase) set; DATABASE_URL wins when both exist.
+const DB_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres@localhost:5432/cadence',
+  connectionString: DB_URL || 'postgres://postgres@localhost:5432/cadence',
   // Serverless instances are many and short-lived: keep each one's share of connections small.
   max: process.env.VERCEL ? 3 : 10,
   // Fail fast instead of hanging until the serverless function times out.
@@ -18,8 +21,8 @@ export const pool = new pg.Pool({
  * Explain a failed database connection in plain words, for the hosting setup screen.
  * Never includes the connection string, user name or password.
  */
-export function describeDbError(err, url = process.env.DATABASE_URL) {
-  if (!url) return 'DATABASE_URL is not set for this deployment. Add it in Vercel → Settings → Environment Variables (Production), then redeploy.';
+export function describeDbError(err, url = DB_URL) {
+  if (!url) return 'No database is connected: neither DATABASE_URL nor POSTGRES_URL is set for this deployment. Add a database in Vercel → Storage, or set DATABASE_URL in Settings → Environment Variables (Production), then redeploy.';
   let host = '';
   try { host = new URL(url).hostname; } catch { return 'DATABASE_URL is not a valid connection string. It should look like postgresql://user:password@host:5432/dbname?sslmode=require.'; }
   const msg = String(err?.message || '');

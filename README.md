@@ -54,7 +54,7 @@ Use `npm run dev` to restart automatically when files change.
 
 1. **Database:** Vercel can't reach a PostgreSQL on your own computer. Create a hosted one (for example Neon, Supabase, or Postgres from the Vercel Marketplace) and copy its connection string (with `sslmode=require`).
 2. **Environment variables** (Vercel → Project → Settings → Environment Variables), then redeploy:
-   - `DATABASE_URL`: the hosted connection string
+   - `DATABASE_URL`: the hosted connection string. A database added from Vercel → Storage sets this for you (or `POSTGRES_URL`, which also works).
    - `MEDIA_SIGNING_SECRET`: any long random string. Required on Vercel: each instance would otherwise sign links with a different key.
    - `TOKEN_ENCRYPTION_KEY`: 32 random bytes, base64 (see `.env.example`)
    - `CRON_SECRET`: any long random string. Protects `/api/cron/tick`.

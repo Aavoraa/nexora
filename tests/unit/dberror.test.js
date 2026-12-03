@@ -7,7 +7,7 @@ const err = (code, message = '') => Object.assign(new Error(message), { code });
 
 test('names the likely cause without leaking credentials', () => {
   const cases = [
-    [err(undefined), '', /not set/],
+    [err(undefined), '', /No database is connected/],
     [err(undefined), 'not a url', /not a valid connection string/],
     [err('ECONNREFUSED'), 'postgres://u:p@localhost:5432/x', /localhost/],
     [err('ENOTFOUND'), URL_, /could not be found/],
