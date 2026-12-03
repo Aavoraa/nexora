@@ -600,10 +600,10 @@ describe('API', { skip }, () => {
     const callback = (who, query) => realFetch(`${origin()}/oauth/callback/linkedin?${new URLSearchParams(query)}`,
       { redirect: 'manual', headers: { cookie: who.cookie() } });
 
-    test('connect: admin starts, the same signed-in user must finish, then picks the account', async () => {
+    test('connect: an editor starts, the same signed-in user must finish, then picks the account', async () => {
       await owner.put('/integrations/social/linkedin', { provider: 'Personal profile', client_id: 'li-client-77', client_secret: 'li-secret' });
       liChannel = (await owner.post(`/brands/${brandId}/channels`, { platform: 'linkedin', handle: 'asha' })).data;
-      assert.equal((await editor.post('/integrations/social/linkedin/oauth/start', { channel_id: liChannel.id })).status, 403);
+      assert.equal((await viewer.post('/integrations/social/linkedin/oauth/start', { channel_id: liChannel.id })).status, 403);
       assert.equal((await owner.post('/integrations/social/facebook/oauth/start', { channel_id: liChannel.id })).status, 400, 'wrong network for channel');
       assert.equal((await owner.post('/integrations/social/tiktok/oauth/start', { channel_id: liChannel.id })).status, 501);
 
@@ -721,10 +721,55 @@ describe('API', { skip }, () => {
       assert.equal((await editor.patch(`/posts/${p.id}`, { content: 'x' })).status, 400);
     });
 
+    test("Nexora's own app: no setup in the workspace; connecting creates the brand's channel", async () => {
+      const env = { GOOGLE_CLIENT_ID: 'nexora-google-id', GOOGLE_CLIENT_SECRET: 'nexora-google-secret' };
+      Object.assign(process.env, env);
+      try {
+        // Not set up anywhere → a clear message; set up by the operator → ready, with no workspace details.
+        delete process.env.PINTEREST_APP_ID;
+        const none = await editor.post('/integrations/social/pinterest/oauth/start', { brand_id: brandId });
+        assert.equal(none.status, 400);
+        assert.match(none.data.error, /isn't set up on this site yet/);
+        const yt = (await editor.get('/integrations')).data.social.find((s) => s.key === 'youtube');
+        assert.equal(yt.configured, false);
+        assert.equal(yt.platform_app, true);
+        assert.equal(yt.ready, true);
+        assert.ok(!JSON.stringify(yt).includes('nexora-google'), 'the operator app is never shown');
+
+        assert.equal(yt.channels.length, 0, 'the brand has no YouTube channel yet');
+        const start = await editor.post('/integrations/social/youtube/oauth/start', { brand_id: brandId });
+        assert.equal(start.status, 200);
+        const auth = new URL(start.data.url);
+        assert.equal(auth.searchParams.get('client_id'), 'nexora-google-id');
+        handler = (u) => {
+          if (u === 'https://oauth2.googleapis.com/token') return { body: { access_token: 'g-token', expires_in: 3600, refresh_token: 'g-refresh' } };
+          if (u.includes('/youtube/v3/channels')) return { body: { items: [{ id: 'UC123', snippet: { title: 'Asha Home Loans' } }] } };
+          return { status: 404, body: {} };
+        };
+        const state = auth.searchParams.get('state');
+        const back = await realFetch(`${origin()}/oauth/callback/youtube?${new URLSearchParams({ code: 'g1', state })}`,
+          { redirect: 'manual', headers: { cookie: editor.cookie() } });
+        assert.equal(back.headers.get('location'), `/#/setup/pick-${state}`);
+        assert.match(calls.find((k) => k.url === 'https://oauth2.googleapis.com/token').body, /client_secret=nexora-google-secret/);
+        const choices = (await editor.get(`/integrations/oauth/${state}`)).data;
+        assert.equal(choices.channel, null);
+        const pick = await editor.post(`/integrations/oauth/${state}/pick`, { account_id: 'UC123' });
+        assert.equal(pick.status, 200);
+        const after = (await editor.get('/integrations')).data.social.find((s) => s.key === 'youtube');
+        assert.equal(after.channels.length, 1);
+        assert.equal(after.channels[0].handle, 'Asha Home Loans');
+        assert.equal(after.channels[0].connection, 'connected');
+        const brands = (await editor.get('/brands')).data;
+        assert.ok(brands.find((b) => b.id === brandId).channels.some((ch) => ch.platform === 'youtube'), 'channel added to the brand');
+      } finally {
+        for (const k of Object.keys(env)) delete process.env[k];
+      }
+    });
+
     test('disconnecting removes the connection; other workspaces cannot touch it', async () => {
       assert.equal((await outsider.del(`/integrations/connections/${liChannel.id}`)).status, 404);
-      assert.equal((await editor.del(`/integrations/connections/${liChannel.id}`)).status, 403);
-      assert.equal((await owner.del(`/integrations/connections/${liChannel.id}`)).status, 200);
+      assert.equal((await viewer.del(`/integrations/connections/${liChannel.id}`)).status, 403);
+      assert.equal((await editor.del(`/integrations/connections/${liChannel.id}`)).status, 200);
       const { rows } = await ctx.db.pool.query('SELECT 1 FROM channel_connections WHERE channel_id = $1', [liChannel.id]);
       assert.equal(rows.length, 0);
     });

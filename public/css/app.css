@@ -1079,3 +1079,8 @@ input.upper::placeholder { text-transform: none; }
 .sm-link { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .pick-item input { width: auto; height: auto; flex: none; margin: 0; }
 .pick-item .grow { min-width: 0; overflow-wrap: anywhere; }
+.connect-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.setup-advanced { border-top: 1px dashed var(--border); padding-top: 10px; }
+.setup-advanced summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+.setup-advanced[open] summary { margin-bottom: 8px; }
+.setup-advanced .setup-actions { margin-top: 8px; }

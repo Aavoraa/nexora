@@ -2305,7 +2305,7 @@ async function finishConnect(arg) {
   let info;
   try { info = await api(`/integrations/oauth/${id}`); } catch (err) { toast(err.message, true); return; }
   openDialog(`Connect ${info.label}`, `
-    <p class="muted small" style="margin:0">Choose where posts for <strong>${esc(info.channel.brand)}</strong> · @${esc(info.channel.handle)} go.</p>
+    <p class="muted small" style="margin:0">Choose which ${esc(info.label)} account <strong>${esc(info.brand)}</strong> posts to${info.channel ? ` (channel @${esc(info.channel.handle)})` : ''}.</p>
     <div class="pick-list">${info.accounts.map((a, i) => `<label class="pick-item"><input type="radio" name="account" value="${esc(a.id)}" ${i === 0 ? 'checked' : ''}>
       <span class="grow">${esc(a.name)}</span>${a.url ? `<a class="small" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">open ↗</a>` : ''}</label>`).join('')}</div>`,
   async (form) => {
@@ -2318,15 +2318,43 @@ async function finishConnect(arg) {
 views.setup = async (arg = '') => {
   const [data, aiSettings] = await Promise.all([api('/integrations'), api('/ai/settings')]);
   const admin = can.admin();
-  const channelRows = (it) => it.channels.length ? `<ul class="conn-list">${it.channels.map((c) => `<li>
+  const editor = can.edit();
+  const b = brand();
+  const LINK_ICON = SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>');
+  const channelRows = (it) => (it.channels.length ? `<ul class="conn-list">${it.channels.map((c) => `<li>
       <span class="conn-dot ${c.connection || 'none'}"></span>
       <div class="grow"><strong>${esc(c.brand)}</strong> <span class="muted small">@${esc(c.handle)}</span>
         <div class="small ${c.connection === 'reconnect' ? 'delivery-error' : 'muted'}">${c.connection === 'connected' ? `Posts to ${c.account_url ? `<a href="${esc(c.account_url)}" target="_blank" rel="noopener noreferrer">${esc(c.account_name)}</a>` : esc(c.account_name)}`
           : c.connection === 'reconnect' ? `Needs connecting again: ${esc(c.last_error || 'login expired')}` : 'Not connected: posts are recorded, not sent'}</div></div>
-      ${admin && it.available ? `<button class="sm ${c.connection === 'connected' ? '' : 'primary'}" data-connect="${c.id}" ${it.configured ? '' : 'disabled title="Add the app details first"'}>${c.connection === 'connected' ? 'Reconnect' : 'Connect'}</button>
-        ${c.connection ? `<button class="sm ghost danger" data-disconnect="${c.id}">Disconnect</button>` : ''}` : ''}</li>`).join('')}</ul>`
-    : `<p class="muted small" style="margin:0">No ${esc(it.label)} channels yet. ${admin ? 'Add one under <a href="#/brands">Brands &amp; channels</a>.' : ''}</p>`;
-  const card = (kind, it) => `
+      ${editor && it.ready ? `<button class="sm ${c.connection === 'connected' ? '' : 'primary'}" data-connect="${c.id}">${c.connection === 'connected' ? 'Reconnect' : 'Connect'}</button>` : ''}
+      ${editor && c.connection ? `<button class="sm ghost danger" data-disconnect="${c.id}">Disconnect</button>` : ''}</li>`).join('')}</ul>` : '');
+  /** Social network: one Connect button; developer-app details only under Advanced (admins). */
+  const socialCard = (it) => {
+    const connected = it.channels.filter((c) => c.connection === 'connected').length;
+    const pill = !it.available ? '<span class="pill-muted amber">Coming soon</span>'
+      : connected ? `<span class="pill-muted ok">${connected} connected</span>`
+        : it.ready ? '' : '<span class="pill-muted amber">Not set up yet</span>';
+    return `
+    <article class="setup-card ${connected ? 'saved' : ''}" data-kind="social" data-key="${it.key}">
+      <div class="setup-top">
+        <span class="setup-icon">${netLogo(it.key, 28) || SETUP_ICON[it.key]}</span>
+        <div class="grow"><h3>${esc(it.label)}</h3><span class="muted small">Supports ${it.supports.map((s) => SUPPORT_LABEL[s] || s).join(', ')}</span></div>
+        <div class="setup-pills">${pill}</div>
+      </div>
+      ${channelRows(it)}
+      ${!it.available ? `<p class="setup-note small">${NAV_ICON.settings}<span>${esc(it.unavailable_reason || '')}</span></p>`
+        : it.ready ? (editor ? `<div class="connect-row"><button class="primary" data-connect-new="${it.key}">${LINK_ICON} ${connected ? `Connect another ${esc(it.label)} account` : `Connect ${esc(it.label)}`}</button>
+            <span class="muted small">Adds it to ${esc(b.name)}. You sign in on ${esc(it.label)}'s own page.</span></div>` : '')
+          : `<p class="setup-note small">${NAV_ICON.settings}<span>${esc(it.label)} isn't set up on this site yet${admin ? '. The site operator adds Nexora\'s app, or you can use your own under Advanced.' : '. Ask your admin.'}</span></p>`}
+      ${admin && it.available ? `<details class="setup-advanced"><summary>Advanced: use your own ${esc(it.label)} app</summary>
+        <p class="muted small">Only needed if this workspace must post through its own developer app instead of Nexora's.${it.configured ? ` Using your own app now${it.hint ? ` (${esc(it.hint)})` : ''}.` : ''}</p>
+        <div class="redirect-url small"><span class="muted">Redirect URL for your app</span>
+          <code>${esc(location.origin)}/oauth/callback/${it.key}</code><button class="sm" data-copy-callback="${it.key}">Copy</button></div>
+        <div class="setup-actions"><button data-act="details">${NAV_ICON.plus} ${it.configured ? 'Edit app details' : 'Add app details'}</button>
+          <button data-act="guide">${NAV_ICON.posts} Guide</button></div></details>` : ''}
+    </article>`;
+  };
+  const card = (kind, it) => kind === 'social' ? socialCard(it) : `
     <article class="setup-card ${it.configured ? 'saved' : ''}" data-kind="${kind}" data-key="${it.key}">
       <div class="setup-top">
         <span class="setup-icon">${netLogo(it.key, 28) || SETUP_ICON[it.key]}</span>
@@ -2351,11 +2379,11 @@ views.setup = async (arg = '') => {
   shell('setup', 'Setup', '', `
     ${aiSetupHtml(aiSettings)}
     <div class="card ln-banner setup-banner">
-      <div class="row"><strong>Connect each network in three steps:</strong>
-        <span class="muted">1. Create your app on the network's developer site and add the redirect URL shown on its card. 2. Add the app's details here. 3. Click Connect next to each brand channel.</span></div>
+      <div class="row"><strong>Connect your accounts:</strong>
+        <span class="muted">click Connect, sign in on the network's own page and choose Allow. Nexora never sees your social media password. Then schedule posts as usual.</span></div>
       ${data.encryption_ready ? '' : '<p class="pc-overdue small" style="margin:10px 0 0">⚠ Saving details needs TOKEN_ENCRYPTION_KEY in .env (see .env.example).</p>'}
     </div>
-    <section class="setup-section"><h2>${NAV_ICON.media} Social networks <span class="muted small">Where posts are published</span></h2>
+    <section class="setup-section"><h2>${NAV_ICON.media} Social accounts <span class="muted small">Where your posts are published</span></h2>
       <div class="setup-grid">${data.social.map((it) => card('social', it)).join('')}</div></section>
     <section class="setup-section"><h2>${SETUP_ICON.sms} Messaging channels <span class="muted small">Used by Loan reminders for due-date reminders and messages to customers</span></h2>
       <div class="setup-grid">${data.messaging.map((it) => card('messaging', it)).join('')}</div></section>`,
@@ -2369,6 +2397,10 @@ views.setup = async (arg = '') => {
     const { it } = find(btn);
     const r = await api(`/integrations/social/${it.key}/oauth/start`, { method: 'POST', body: { channel_id: Number(btn.dataset.connect) } });
     location.href = r.url; // the network's own sign-in and consent screen
+  }));
+  document.querySelectorAll('[data-connect-new]').forEach((btn) => btn.onclick = () => act(btn, async () => {
+    const r = await api(`/integrations/social/${btn.dataset.connectNew}/oauth/start`, { method: 'POST', body: { brand_id: b.id } });
+    location.href = r.url;
   }));
   document.querySelectorAll('[data-disconnect]').forEach((btn) => btn.onclick = () => act(btn, async () => {
     if (!confirm('Disconnect this channel? Scheduled posts for it will be recorded but not sent until it is connected again.')) return;

@@ -196,3 +196,9 @@ Message `status`: `simulated` (no provider connected: logged, not delivered) · 
 | `DELETE /integrations/connections/:channelId` | admin | `{}` | `{ok}` | 404 |
 
 `GET /integrations` social items add `available`, `unavailable_reason` and `channels[{id, handle, brand, connection (null|'connected'|'reconnect'), account_name, account_url, last_error, connected_at}]`. Posts (`GET /posts/:id` and lists) add `deliveries[{channel_id, platform, handle, status ('queued'|'working'|'published'|'failed'|'skipped'), url, error, updated_at}]`. Post `status` can now be `publishing`; such posts cannot be edited or rescheduled.
+
+**Update (D19):**
+- `POST /integrations/social/:network/oauth/start` is open to **editors**. It accepts `channel_id` (connect or reconnect that channel) or `brand_id` (connect a new account to the brand; the channel is created when the account is picked, or an unconnected channel for that network is reused).
+- The `oauth/:state` read and pick, and `DELETE /integrations/connections/:channelId`, are open to editors. The pick response adds `channel_id`.
+- Without a workspace override, Nexora's own app from the environment is used. A 400 explains when neither exists.
+- `GET /integrations` social items add `platform_app` (Nexora's app is set) and `ready` (can connect now). App IDs and secrets are never returned.

@@ -275,3 +275,15 @@ The sign-in page has three parts: a product hero with six feature tiles, an auto
 3. **Connect a channel:** click **Connect** next to a brand channel. The network's own sign-in and consent screen opens. Back in Nexora, choose the Page, profile, organisation or board, then **Connect**. The channel shows "Posts to <account>".
 4. **Schedule as usual:** at the time, the post shows **Publishing**, then **Published**. The post's **Delivery** panel lists each network with **View post ↗**, or the network's reason if it failed.
 5. **When something fails:** an expired or revoked login shows "Needs connecting again" on Setup, with **Reconnect**. A failed post can be edited and rescheduled, and only the channels that failed are sent again.
+
+## Flow 22 update: connecting is one click (D19)
+
+1. Setup → **Social accounts** → **Connect Instagram** (any network). The line under the button says which brand it adds to.
+2. The network's own sign-in page opens. Sign in there and click **Allow**.
+3. Back in Nexora, choose the account or Page (and for Pinterest, the board) → **Connect**. The card shows "1 connected" and the channel says "Posts to <account>".
+4. Schedule as usual.
+
+States:
+- A network Nexora hasn't set up shows "Not set up yet". Admins see the Advanced option.
+- TikTok shows "Coming soon".
+- An expired login shows **Reconnect** on that channel.

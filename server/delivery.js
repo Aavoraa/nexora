@@ -85,7 +85,7 @@ async function deliver(claimed, deadline) {
   let state = d.state || {};
   try {
     const creds = await credsFor(d.workspace_id, d.platform);
-    if (!creds) throw new NetworkError(`The ${network.label} app details were removed from Setup.`, { permanent: true });
+    if (!creds) throw new NetworkError(`${network.label} is no longer set up on this site (no app details).`, { permanent: true });
     const token = await liveToken({ channel_id: d.channel_id, token_enc: d.token_enc }, network, creds);
     const ctx = {
       text: d.content, media, token, creds,

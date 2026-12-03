@@ -391,6 +391,9 @@ CREATE TABLE IF NOT EXISTS post_deliveries (
   PRIMARY KEY (post_id, channel_id)
 );
 CREATE INDEX IF NOT EXISTS post_deliveries_due ON post_deliveries (next_at) WHERE status IN ('queued','working');
+-- A connection can start from a brand (the channel is created when the account is picked).
+ALTER TABLE oauth_states ADD COLUMN IF NOT EXISTS brand_id INTEGER REFERENCES brands(id) ON DELETE CASCADE;
+ALTER TABLE oauth_states ALTER COLUMN channel_id DROP NOT NULL;
 -- Posts gain a 'publishing' status while their deliveries are under way.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'posts_status_check'

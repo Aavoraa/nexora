@@ -165,3 +165,10 @@ Used when `BLOB_READ_WRITE_TOKEN` is set (a Blob store connected to the Vercel p
 - **Media for networks:** media is shared as short-lived presigned links (at most about an hour) to files that stay private.
 - **Who can do what:** only admins connect or disconnect channels. Every lookup is scoped to the caller's workspace.
 - **No double posting:** a delivery is claimed with a row lock and a lease. Two servers or overlapping runs never send the same delivery, and a retried post skips channels where it already published.
+
+## 17. Nexora's own network apps (D19)
+
+- Each network's app ID and secret come from the server's environment. They are never sent to the browser or stored in the database.
+- A workspace's own app (admin only, encrypted) takes precedence for that workspace.
+- Editors may connect and disconnect accounts. This only links an account the person signed in to themselves on the network's own page. The OAuth state is still bound to that user and that brand.
+- Users never type social media passwords into Nexora.

@@ -67,18 +67,22 @@ Use `npm run dev` to restart automatically when files change.
 
 ## Connecting social networks
 
-Each workspace connects its **own** developer apps, which are reviewed by each network:
+**For users:** Setup → **Connect Instagram** (or any network) → sign in on the network's own page → **Allow** → back in Nexora, connected. Nobody gives Nexora their social media password. Editors and above can connect accounts for their brand.
 
-| Network | Developer site | What to set up |
+**For the operator (once):** create one developer app per network for Nexora, get it approved, and put its ID and secret in the server's environment (Vercel → Settings → Environment Variables), then redeploy. In every app, add the redirect URL `<site>/oauth/callback/<network>` (for example `https://nexora-ten-topaz.vercel.app/oauth/callback/instagram`).
+
+| Network | Environment variables | Developer site and what the app needs |
 |---|---|---|
-| Facebook / Instagram | developers.facebook.com | An app with Facebook Login for Business, plus the Pages and Instagram content-publishing permissions (App Review and Business Verification). Instagram must be a professional account linked to a Page. |
-| Threads | developers.facebook.com | A Threads API app with `threads_basic` and `threads_content_publish`. |
-| LinkedIn | linkedin.com/developers | "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect". For company pages, also the Community Management API (choose "Company pages" in Setup). |
-| YouTube | console.cloud.google.com | YouTube Data API v3, an OAuth client of type "Web application", and a consent screen. |
-| X | developer.x.com | OAuth 2.0 with read and write permissions. Posting needs a paid API plan. |
-| Pinterest | developers.pinterest.com | An app with `pins:write` and `boards:read` (Standard access for public Pins). Video Pins can't be tested in Pinterest's sandbox. |
+| Facebook and Instagram | `META_APP_ID`, `META_APP_SECRET` (one Meta app for both) | developers.facebook.com: Facebook Login with `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `publish_video`, `instagram_basic`, `instagram_content_publish`. Needs App Review and Business Verification. Users' Instagram must be a professional account linked to a Page. Add both callbacks: `/oauth/callback/facebook` and `/oauth/callback/instagram`. |
+| Threads | `THREADS_APP_ID`, `THREADS_APP_SECRET` | developers.facebook.com: the Threads API use case with `threads_basic` and `threads_content_publish`. |
+| LinkedIn | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, optional `LINKEDIN_COMPANY_PAGES=true` | linkedin.com/developers: "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect". Company pages also need the Community Management API. |
+| YouTube | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | console.cloud.google.com: YouTube Data API v3, an OAuth client of type "Web application", and a verified consent screen. |
+| X | `X_CLIENT_ID`, `X_CLIENT_SECRET` | developer.x.com: OAuth 2.0 with read and write permissions. Posting needs a paid API plan. |
+| Pinterest | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | developers.pinterest.com: `pins:write`, `boards:read`, `user_accounts:read`, and Standard access for public Pins. |
 
-In every app, add the **redirect URL** shown on the network's Setup card: `<your site>/oauth/callback/<network>`. Set `APP_URL` if the site is reached through more than one address.
+While an app is in its network's test or development mode, only accounts with a role on that app (you and any testers you add) can connect. That's enough to try it before the network's review.
+
+A workspace admin can still use the workspace's own developer app instead (Setup → a network → **Advanced: use your own … app**). Its details override Nexora's app for that workspace only.
 
 ## Layout
 

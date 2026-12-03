@@ -8,6 +8,7 @@ import { many, one, pool, logActivity } from './db.js';
 import { requireRole } from './auth.js';
 import { PLATFORMS } from './platforms.js';
 import { NETWORKS, NOT_AVAILABLE } from './networks/index.js';
+import { platformCreds } from './connections.js';
 
 export const integrations = express.Router();
 
@@ -127,6 +128,8 @@ async function describe(workspaceId) {
         fields: it.fields.map(([name, label, secret]) => ({ name, label, secret: !!secret })),
         configured: !!s, hint: s?.hint || '', updated_at: s?.updated_at || null, updated_by: s?.updated_by_name || null,
         available: kind === 'social' && !!NETWORKS[key],
+        platform_app: kind === 'social' && !!platformCreds(key),
+        ready: kind === 'social' && !!NETWORKS[key] && (!!s || !!platformCreds(key)),
         unavailable_reason: kind === 'social' ? (NOT_AVAILABLE[key] || null) : 'Message delivery is being built next; until then messages are logged, not sent.',
         channels: kind === 'social' ? channels.filter((c) => c.platform === key).map((c) => ({
           id: c.id, handle: c.handle, brand: c.brand_name, connection: c.connection || null,
