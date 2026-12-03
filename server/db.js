@@ -10,7 +10,31 @@ export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL || 'postgres://postgres@localhost:5432/cadence',
   // Serverless instances are many and short-lived: keep each one's share of connections small.
   max: process.env.VERCEL ? 3 : 10,
+  // Fail fast instead of hanging until the serverless function times out.
+  connectionTimeoutMillis: 10_000,
 });
+
+/**
+ * Explain a failed database connection in plain words, for the hosting setup screen.
+ * Never includes the connection string, user name or password.
+ */
+export function describeDbError(err, url = process.env.DATABASE_URL) {
+  if (!url) return 'DATABASE_URL is not set for this deployment. Add it in Vercel → Settings → Environment Variables (Production), then redeploy.';
+  let host = '';
+  try { host = new URL(url).hostname; } catch { return 'DATABASE_URL is not a valid connection string. It should look like postgresql://user:password@host:5432/dbname?sslmode=require.'; }
+  const msg = String(err?.message || '');
+  const code = err?.code || '';
+  if (['localhost', '127.0.0.1', '::1'].includes(host)) return 'DATABASE_URL points to localhost, which is your own computer. Use the connection string of a hosted database (Neon, Supabase, …).';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return `The database host "${host}" could not be found. Check DATABASE_URL for a typo.`;
+  if (code === '28P01' || /password authentication failed/i.test(msg)) return 'The database rejected the user name or password in DATABASE_URL.';
+  if (code === '3D000') return 'The database named in DATABASE_URL does not exist on that server.';
+  if (/self[- ]signed certificate|unable to verify|SELF_SIGNED/i.test(msg)) return 'SSL certificate check failed. For Supabase, end DATABASE_URL with ?sslmode=require&uselibpqcompat=true';
+  if (/no pg_hba\.conf entry|SSL.*(required|off)|requires? SSL/i.test(msg)) return 'The database requires SSL. Add ?sslmode=require to the end of DATABASE_URL.';
+  if (code === 'ECONNREFUSED') return `The database at "${host}" refused the connection. Check the host and port in DATABASE_URL.`;
+  if (code === 'ETIMEDOUT' || /timeout/i.test(msg)) return `Connecting to "${host}" timed out. Check that the database is running and accepts connections from anywhere (not only listed IP addresses).`;
+  if (/^(42|23|0A)/.test(code)) return `Connected, but creating the tables failed: ${msg}`;
+  return `Could not connect to the database at "${host}" (${code || 'unknown error'}).`;
+}
 
 /** Run a parameterised query and return all rows. */
 export async function many(sql, params = []) {
