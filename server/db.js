@@ -391,6 +391,9 @@ CREATE TABLE IF NOT EXISTS post_deliveries (
   PRIMARY KEY (post_id, channel_id)
 );
 CREATE INDEX IF NOT EXISTS post_deliveries_due ON post_deliveries (next_at) WHERE status IN ('queued','working');
+-- Solo accounts (D20): no approval step. Posts that were waiting for approval are scheduled.
+UPDATE workspaces SET require_approval = FALSE WHERE require_approval;
+UPDATE posts SET status = 'scheduled', updated_at = now() WHERE status = 'pending';
 -- A connection can start from a brand (the channel is created when the account is picked).
 ALTER TABLE oauth_states ADD COLUMN IF NOT EXISTS brand_id INTEGER REFERENCES brands(id) ON DELETE CASCADE;
 ALTER TABLE oauth_states ALTER COLUMN channel_id DROP NOT NULL;

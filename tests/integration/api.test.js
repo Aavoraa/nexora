@@ -214,34 +214,13 @@ describe('API', { skip }, () => {
       assert.equal(ok.data.status, 'scheduled');
     });
 
-    test('approval flow: pending → send back → pending → approve', async () => {
-      await owner.patch('/workspace', { require_approval: true });
-      try {
-        const p = (await newPost(editor, 'needs review')).data;
-        const q = await editor.post(`/posts/${p.id}/queue`);
-        assert.equal(q.data.status, 'pending');
-        assert.equal((await editor.post(`/posts/${p.id}/approve`)).status, 403);
-
-        const back = await owner.post(`/posts/${p.id}/reject`, { note: 'Shorter please' });
-        assert.equal(back.data.status, 'draft');
-        assert.equal(back.data.review_note, 'Shorter please');
-
-        await editor.post(`/posts/${p.id}/queue`);
-        const ok = await owner.post(`/posts/${p.id}/approve`);
-        assert.equal(ok.data.status, 'scheduled');
-        assert.ok(ok.data.approved_by);
-
-        // A non-approver's edit sends it back for review.
-        const edited = await editor.patch(`/posts/${p.id}`, { content: 'changed' });
-        assert.equal(edited.data.status, 'pending');
-        assert.equal(edited.data.approved_by, null);
-
-        // Approvers' own posts skip the queue for approval.
-        const own = (await newPost(owner, 'owner post')).data;
-        assert.equal((await owner.post(`/posts/${own.id}/queue`)).data.status, 'scheduled');
-      } finally {
-        await owner.patch('/workspace', { require_approval: false });
-      }
+    test('solo accounts: there is no approval step, posts schedule directly', async () => {
+      const ws = await owner.patch('/workspace', { require_approval: true });
+      assert.equal(ws.data.require_approval, false, 'approval cannot be switched on');
+      const p = (await newPost(editor, 'goes straight out')).data;
+      assert.equal((await editor.post(`/posts/${p.id}/queue`)).data.status, 'scheduled');
+      const edited = await editor.patch(`/posts/${p.id}`, { content: 'changed' });
+      assert.equal(edited.data.status, 'scheduled', 'editing keeps it scheduled');
     });
 
     test('queue picks distinct slots in the workspace time zone', async () => {

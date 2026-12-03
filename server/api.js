@@ -114,19 +114,20 @@ api.use(requireUser);
 // ---------- workspace ----------
 
 api.patch('/workspace', requireRole('admin'), ah(async (req, res) => {
-  const { name, require_approval, timezone, loans_enabled, currency } = req.body;
+  // Solo accounts (D20): there is no approval step, so require_approval is ignored and stays off.
+  const { name, timezone, loans_enabled, currency } = req.body;
   if (timezone !== undefined && !isValidTimeZone(timezone)) fail(400, 'Unknown time zone');
   if (currency !== undefined && !(typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)
     && Intl.supportedValuesOf('currency').includes(currency))) fail(400, 'Unknown currency code');
   const ws = await one(`
     UPDATE workspaces SET
       name = COALESCE(NULLIF($2, ''), name),
-      require_approval = COALESCE($3, require_approval),
-      timezone = COALESCE($4, timezone),
-      loans_enabled = COALESCE($5, loans_enabled),
-      currency = COALESCE($6, currency)
+      require_approval = FALSE,
+      timezone = COALESCE($3, timezone),
+      loans_enabled = COALESCE($4, loans_enabled),
+      currency = COALESCE($5, currency)
     WHERE id = $1 RETURNING id, name, require_approval, timezone, loans_enabled, currency`,
-    [req.user.workspace_id, str(name, 80), typeof require_approval === 'boolean' ? require_approval : null,
+    [req.user.workspace_id, str(name, 80),
       timezone ?? null, typeof loans_enabled === 'boolean' ? loans_enabled : null, currency ?? null]);
   await logActivity(req.user.workspace_id, req.user.id, 'workspace.updated');
   res.json(ws);

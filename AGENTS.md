@@ -7,7 +7,7 @@ Instructions for AI coding agents working in this repository. This file is at th
 | Field | Value |
 |---|---|
 | Project | Nexora (formerly Cadence) |
-| Purpose | A social media workspace for loan officers: upload media, write captions with AI, get compliance approval, and publish on schedule. |
+| Purpose | One place for a person to manage all their social media: connect their accounts, upload media, write captions with AI, and publish on schedule. Solo accounts, no approval step (PRD D20). |
 | Primary Users | Loan officers, branch managers, compliance reviewers (see docs/PRD.md §4) |
 
 **Reference product:** feature parity with "SoLo by Fairway" is tracked in [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md). Match capabilities only. Never copy its design, text, branding, assets or code.

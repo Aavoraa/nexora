@@ -287,3 +287,7 @@ States:
 - A network Nexora hasn't set up shows "Not set up yet". Admins see the Advanced option.
 - TikTok shows "Coming soon".
 - An expired login shows **Reconnect** on that channel.
+
+## Solo accounts (D20)
+
+Flows 6 (approve or send back), 8 (team) and 10 (invite) are no longer in the app. Scheduling always goes straight to **Scheduled**. Home shows Drafts, Needs attention (failed), Scheduled and Published.

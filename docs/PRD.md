@@ -487,6 +487,7 @@ No preference was stated for Q2–Q8, so each one takes the **proposed default**
 | D17 | Product name? (**user decision**) | The website is called **Nexora** (was Cadence). Visible names are changed: page title, logo, sign-in page, public link pages and report header. Internal names (package, database, file names) stay as they are. Earlier docs still say Cadence and mean the same product. | Requested by the user, 31-10-2026 | Branding only. No behaviour change. |
 | D18 | Real publishing to the networks? (**user decision**) | Yes: build the OAuth connection and publishing for Meta (Facebook, Instagram, Threads) and LinkedIn first, then the other networks. Built: Facebook, Instagram, Threads, LinkedIn, YouTube, X, Pinterest (images 03-12-2026, video Pins added the same day). Deferred: TikTok (its posting rules need composer changes and its docs were unreachable), SMS/WhatsApp/email delivery. | Requested by the user, 03-12-2026 | Feature 9. Channels that are not connected are recorded as "not sent", so planning still works without connections. |
 | D19 | Who sets up the network apps? (**user decision**) | Nexora's operator, once per network (environment variables). Users only click Connect and sign in on the network's own page; they never give Nexora a password. Editors and above can connect. A workspace can still use its own app (admin, Advanced). | Requested by the user, 03-12-2026: "once the person logs in, he can give social media login … and schedule" | Setup is one Connect button per network; connecting creates the brand's channel if it doesn't have one. |
+| D20 | Teams and approvals? (**user decision**) | Not needed. Each person who signs up has a solo account: no Team page, no roles to manage, no approval step. Posts go straight to Scheduled. | Requested by the user, 03-12-2026: "if a person logs in to our website, he can manage all his social media platforms from here" | Supersedes the approval workflow (Feature 6) and team management (Feature 7) in the UI. Existing waiting posts were scheduled. The server keeps roles internally, and every account is an owner. |
 | D18 | Must a brand have a GSTIN? (**user decision**) | Yes: adding a brand requires a valid GSTIN, checked for format and check character. Brands that already exist (including each workspace's sign-up default brand) keep working without one and can add it later. GSTINs need not be unique, because several officers' brands can share the branch's registration. | Requested by the user, 02-11-2026 | Feature 3. New `brands.gstin` column. |
 | D8 | Product analytics tool? | None. Metrics come from Cadence's own database, in an owner-only report. | No tracking scripts, no extra cost, no privacy disclosure needed | §9, Feature 8 |
 
@@ -554,3 +555,16 @@ The feature/product is complete when:
 - **Users:** Setup → **Connect <network>** → sign in on the network's own page → **Allow** → choose the Page or account → connected. The account is added to the current brand, and its channel is created if the brand has none for that network. Editors and above can connect, reconnect and disconnect. Viewers see the status.
 - **Operator:** sets Nexora's app for each network once (README → Connecting social networks). Networks without an app show "Not set up yet".
 - **Advanced:** a workspace admin can enter the workspace's own developer app, which overrides Nexora's for that workspace.
+
+### Solo accounts (D20, 03-12-2026)
+
+- Sign up → your own account and brand → connect your social accounts → write, schedule and track posts. Nobody else is involved.
+- **Removed from the app:**
+  - the Team page and its menu link
+  - the "Require approval" setting
+  - Approve and Send back buttons
+  - "Awaiting approval" tiles, filters, calendar sections and notifications
+  - the library's "pre-approved" marks
+  - the Approvals and "Sent back" figures in reports
+- **Replaced by:** a "Needs attention" tile and column for posts that failed to publish. The bell and the Posts count now show failed posts.
+- **Server:** the approval setting can't be switched on. The approve, reject and team endpoints remain but nothing in the app uses them.

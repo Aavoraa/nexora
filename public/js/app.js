@@ -144,18 +144,18 @@ async function loadBrands() {
   state.brandId = state.brands.some((b) => b.id === saved) ? saved : state.brands[0]?.id;
 }
 
-/** Refresh sidebar and bell counts: posts awaiting approval, upcoming scheduled posts. */
+/** Refresh sidebar and bell counts: posts that failed to publish, upcoming scheduled posts. */
 async function refreshPendingCount() {
   try {
-    const open = await api('/posts?status=pending,scheduled');
+    const open = await api('/posts?status=failed,scheduled');
     const now = new Date();
     state.counts = {
-      pending: open.filter((p) => p.status === 'pending').length,
+      failed: open.filter((p) => p.status === 'failed').length,
       upcoming: open.filter((p) => p.status === 'scheduled' && new Date(p.scheduled_at) > now).length,
     };
     document.querySelectorAll('[data-count-key]').forEach((el) => { if (el.dataset.countKey) el.outerHTML = navCount(el.dataset.countKey); });
     const bell = document.querySelector('[data-bell]');
-    if (bell) bell.textContent = state.counts.pending || '';
+    if (bell) bell.textContent = state.counts.failed || '';
   } catch { /* non-critical */ }
 }
 
@@ -175,11 +175,11 @@ const ICON = {
 /** Features shown on the sign-in page: only things Nexora actually does today. */
 const AUTH_FEATURES = [
   ['✍️', 'Write', 'AI drafts in your own voice', 'var(--pink)'],
-  ['✅', 'Approve', 'Compliance sign-off built in', 'var(--green)'],
+  ['🔗', 'Connect', 'All your social accounts in one place', 'var(--green)'],
   ['🗓️', 'Schedule', 'Calendar and posting queues', 'var(--violet)'],
   ['🎬', 'Upload', 'Phone video, checked per network', 'var(--orange)'],
   ['📈', 'Track', 'Output by week and network', 'var(--sky)'],
-  ['👥', 'Team', 'Roles for officers and reviewers', 'var(--teal)'],
+  ['📚', 'Reuse', 'Keep posts that work in your library', 'var(--teal)'],
 ];
 
 // Networks around the hub on the sign-in walkthrough (logos via netLogo).
@@ -193,7 +193,7 @@ const TOUR = [
        <div class="hub">${NETWORK_BADGES.map((key, i) => `<span class="node" style="--i:${i}">${netLogo(key, 22)}<i>✓</i></span>`).join('')}
          <span class="core">${logo()}</span></div>
        <div class="sc-side"><div class="big">8<small>/8</small></div><div class="muted">networks ready to plan</div>
-         <ul><li>🔒 One workspace per team or branch</li><li>🏷️ One brand per officer or office</li><li>📏 Limits checked as you type</li></ul></div>
+         <ul><li>🔒 Sign in on each network; never share a password</li><li>🏷️ Several brands from one login</li><li>📏 Limits checked as you type</li></ul></div>
      </div>`],
   ['Upload', 'Drop in a phone video',
     'MP4 or MOV straight from your phone. Nexora reads the shape and length and flags what each network needs.',
@@ -211,14 +211,6 @@ const TOUR = [
        <div class="d d2">Good news for first-time buyers: lower rates can mean a lower monthly payment. Questions? I'm one message away.</div>
        <div class="d d3">Thinking about your first home? This week's dip could change your budget. Here's how. 👇</div>
      </div>`],
-  ['Approve', 'Get compliance sign-off',
-    'Posts from officers go to a reviewer first. Every approval is recorded, and any later edit goes back for review.',
-    `<div class="sc-approve">
-       <div class="post"><div class="who"><span class="av">A</span><div><strong>Arjun · Loan Officer</strong><div class="muted small">Instagram · Thu 9:00 AM</div></div>
-         <span class="pill p1">Awaiting approval</span><span class="pill p2">Approved ✓</span></div>
-         <p>Rates eased this week. If you've been waiting to buy your first home, let's run the numbers together.</p></div>
-       <div class="reviewer fade-in"><span class="av av2">M</span> Meera (Compliance) approved this post</div>
-     </div>`],
   ['Schedule', 'Drop it on the calendar',
     'Use a weekly queue or pick a time. Drag posts between days to reschedule.',
     `<div class="sc-schedule">
@@ -228,9 +220,9 @@ const TOUR = [
        <b class="chip-ev mover">9:00 Rate update</b>
      </div>`],
   ['Track', 'See what went out',
-    'Weekly output, posts by network and the most active writers, for each brand.',
+    'Weekly output and posts by network, for each brand, with a link to every live post.',
     `<div class="sc-track">
-       <div class="tiles"><div><b>24</b><span>Published</span></div><div><b>6</b><span>Scheduled</span></div><div><b>2</b><span>Awaiting</span></div></div>
+       <div class="tiles"><div><b>24</b><span>Published</span></div><div><b>6</b><span>Scheduled</span></div><div><b>7</b><span>Networks</span></div></div>
        <div class="mini-cols">${[30, 45, 38, 60, 52, 75, 68, 90].map((h, i) => `<i style="--h:${h}%;--d:${i * 60}ms"></i>`).join('')}</div>
      </div>`],
 ];
@@ -246,9 +238,9 @@ function renderAuth(mode = 'login') {
       <section class="login-hero">
         <div class="logo">${logo()} Nexora</div>
         <p class="eyebrow">Built for loan officers</p>
-        <h1 class="headline">Post with confidence.<br><span class="grad-text">Stay compliant.</span></h1>
-        <p class="lede">Turn a quick phone video into an approved, scheduled post on every network,
-          with your compliance team's sign-off built into the workflow.</p>
+        <h1 class="headline">All your social media.<br><span class="grad-text">One place.</span></h1>
+        <p class="lede">Connect all your social accounts once, then turn a quick phone video into
+          scheduled posts on every network, from one place.</p>
         <div class="feature-grid">${AUTH_FEATURES.map(([icon, t, d, c]) => `
           <div class="feature" style="--c:${c}"><span class="fi" aria-hidden="true">${icon}</span><strong>${t}</strong><span>${d}</span></div>`).join('')}
         </div>
@@ -412,7 +404,7 @@ const NAV_ICON = {
 const NAV = [
   ['home', 'Home', 'Workspace'],
   ['calendar', 'Calendar', 'Workspace', 'upcoming'],
-  ['posts', 'Posts', 'Workspace', 'pending'],
+  ['posts', 'Posts', 'Workspace', 'failed'],
   ['writing', 'Content writing', 'Workspace'],
   ['queue', 'Queue', 'Workspace'],
   ['media', 'Media', 'Workspace'],
@@ -422,7 +414,6 @@ const NAV = [
   ['links', 'Link in bio', 'Workspace'],
   ['loans', 'Loan reminders', 'Workspace', null, () => state.workspace?.loans_enabled],
   ['brands', 'Brands & channels', 'Account'],
-  ['team', 'Team', 'Account'],
   ['setup', 'Setup', 'Account'],
   ['settings', 'Settings', 'Account'],
 ];
@@ -431,7 +422,7 @@ const NAV = [
 const initials = (name = '?') => (name.match(/\p{L}[\p{L}'-]*/gu) || []).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 const navCount = (key) => {
   const n = state.counts?.[key];
-  return key && n ? `<span class="count ${key === 'pending' ? 'hot' : ''}" data-count-key="${key}">${n}</span>` : `<span data-count-key="${key || ''}"></span>`;
+  return key && n ? `<span class="count ${key === 'failed' ? 'hot' : ''}" data-count-key="${key}">${n}</span>` : `<span data-count-key="${key || ''}"></span>`;
 };
 
 /**
@@ -457,17 +448,16 @@ function shell(active, title, actions, content, opts = {}) {
           ${can.edit() ? `<button class="primary new-post" id="new-post" title="New post (N)">${NAV_ICON.plus}<span>New post</span></button>` : ''}
           <div class="menu-wrap">
             <button class="icon-btn" id="bell" aria-label="Notifications" aria-haspopup="true">${NAV_ICON.bell}
-              <span class="bell-count" data-bell>${state.counts?.pending ? state.counts.pending : ''}</span></button>
+              <span class="bell-count" data-bell>${state.counts?.failed ? state.counts.failed : ''}</span></button>
             <div class="dropdown" id="bell-menu" hidden></div>
           </div>
           <div class="menu-wrap">
             <button class="user-btn" id="user-btn" aria-haspopup="true">
               <span class="avatar">${esc(initials(state.user.display_name))}</span>
-              <span class="who"><strong>${esc(state.user.display_name)}</strong><small>${esc(state.user.role)}</small></span>${NAV_ICON.chevron}</button>
+              <span class="who"><strong>${esc(state.user.display_name)}</strong><small>${esc(state.workspace.name)}</small></span>${NAV_ICON.chevron}</button>
             <div class="dropdown" id="user-menu" hidden>
               <div class="dd-head"><strong>${esc(state.user.display_name)}</strong><span class="muted small">${esc(state.workspace.name)}</span></div>
               <a href="#/settings">${NAV_ICON.settings} Settings</a>
-              <a href="#/team">${NAV_ICON.team} Team</a>
               <button type="button" data-logout>${NAV_ICON.logout} Sign out</button>
             </div>
           </div>
@@ -539,12 +529,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDropd
 
 async function fillBellMenu(menu) {
   menu.innerHTML = '<div class="dd-head"><strong>Notifications</strong></div><div class="muted small dd-pad">Loading…</div>';
-  const [pending, failed] = await Promise.all([api('/posts?status=pending'), api('/posts?status=failed')]);
-  const items = [
-    ...failed.map((p) => ({ p, label: 'Failed to publish', cls: 'failed' })),
-    ...pending.map((p) => ({ p, label: can.approve() ? 'Needs your approval' : 'Awaiting approval', cls: 'pending' })),
-  ].slice(0, 6);
-  menu.innerHTML = `<div class="dd-head"><strong>Notifications</strong><span class="muted small">${items.length ? `${pending.length + failed.length} open` : ''}</span></div>
+  const failed = await api('/posts?status=failed');
+  const items = failed.map((p) => ({ p, label: 'Failed to publish', cls: 'failed' })).slice(0, 6);
+  menu.innerHTML = `<div class="dd-head"><strong>Notifications</strong><span class="muted small">${items.length ? `${failed.length} open` : ''}</span></div>
     ${items.length ? items.map(({ p, label, cls }) => `<a href="#/compose/${p.id}" class="note-item"><span class="nd ${cls}"></span>
       <span class="grow"><strong>${label}</strong><span class="muted small clip">${esc(p.content.slice(0, 60)) || 'Untitled'}</span></span></a>`).join('')
     : '<div class="muted small dd-pad">You\'re all caught up.</div>'}
@@ -603,7 +590,7 @@ function route() {
   if (!state.user) return renderAuth();
   const [, name = 'home', arg] = location.hash.replace(/^#/, '').split('/');
   const view = views[name] || views.home;
-  Promise.resolve(view(arg)).catch((err) => toast(err.message, true));
+  Promise.resolve(view(arg)).catch((err) => { console.error(err); toast(err.message, true); });
   refreshPendingCount();
 }
 window.addEventListener('hashchange', route);
@@ -691,15 +678,15 @@ views.home = async () => {
   const createdPrev = posts.filter((p) => inRange(p.created_at, prevFrom, from));
   const published = posts.filter((p) => p.status === 'published' && inRange(p.published_at, from, now));
   const publishedPrev = posts.filter((p) => p.status === 'published' && inRange(p.published_at, prevFrom, from));
-  const pending = posts.filter((p) => p.status === 'pending');
+  const failed = posts.filter((p) => p.status === 'failed');
   const scheduled = posts.filter((p) => p.status === 'scheduled' && new Date(p.scheduled_at) > now);
-  const drafts = posts.filter((p) => p.status === 'draft' || p.status === 'failed');
+  const drafts = posts.filter((p) => p.status === 'draft');
 
   const stats = [
     { key: 'created', icon: NAV_ICON.posts, n: created.length, label: 'Created', sub: 'Posts written', colour: 'var(--violet)',
       d: delta(created.length, createdPrev.length), series: dailyCounts(created.map((p) => p.created_at), homeRange) },
-    { key: 'pending', icon: NAV_ICON.bell, n: pending.length, label: 'Awaiting approval', sub: 'Waiting for a reviewer', colour: 'var(--amber)',
-      d: null, series: dailyCounts(pending.map((p) => p.updated_at), homeRange) },
+    { key: 'failed', icon: NAV_ICON.bell, n: failed.length, label: 'Needs attention', sub: 'Failed to publish', colour: 'var(--amber)',
+      d: null, series: dailyCounts(failed.map((p) => p.updated_at), homeRange) },
     { key: 'scheduled', icon: NAV_ICON.calendar, n: scheduled.length, label: 'Scheduled', sub: 'Lined up to go out', colour: 'var(--violet)',
       d: null, series: dailyCounts(scheduled.map((p) => p.updated_at), homeRange) },
     { key: 'published', icon: NAV_ICON.home, n: published.length, label: 'Published', sub: 'Sent to your networks', colour: 'var(--ink)',
@@ -707,27 +694,26 @@ views.home = async () => {
   ];
 
   const columns = [
-    { key: 'draft', title: 'Drafts & failed', items: drafts, colour: 'var(--s-draft)', empty: 'No drafts. Start one with N.' },
-    { key: 'pending', title: 'Awaiting approval', items: pending, colour: 'var(--amber)', empty: 'Nothing waiting for review.' },
+    { key: 'draft', title: 'Drafts', items: drafts, colour: 'var(--s-draft)', empty: 'No drafts. Start one with N.' },
+    { key: 'failed', title: 'Needs attention', items: failed, colour: 'var(--amber)', empty: 'Nothing failed. All good.' },
     { key: 'scheduled', title: 'Scheduled', items: [...scheduled].sort((x, y) => new Date(x.scheduled_at) - new Date(y.scheduled_at)), colour: 'var(--violet)', empty: 'Nothing scheduled yet.' },
     { key: 'published', title: 'Published', items: published, colour: 'var(--ink)', empty: `Nothing published in the last ${homeRange} days.` },
   ];
 
   const card = (p) => {
     const due = p.scheduled_at && new Date(p.scheduled_at);
-    const overdue = due && ['pending', 'scheduled'].includes(p.status) && due < now - 120_000;
+    const overdue = due && p.status === 'scheduled' && due < now - 120_000;
     const m = p.media?.[0];
     return `<article class="pipe-card" data-open="${p.id}" tabindex="0">
       ${m ? `<div class="pc-media">${m.kind === 'video'
         ? `<video src="${esc(m.url)}#t=0.1" preload="metadata" muted playsinline></video><span class="pc-play">▶</span>`
         : `<img src="${esc(m.url)}" alt="" loading="lazy">`}</div>` : ''}
       <p class="pc-text">${esc(p.content) || '<em class="muted">Untitled draft</em>'}</p>
-      <div class="pc-meta">${status(p.status)}<span class="muted small">by ${esc(p.author_name || 'former member')}</span></div>
+      <div class="pc-meta">${status(p.status)}</div>
       ${due ? `<div class="pc-due small">${NAV_ICON.calendar}${p.status === 'published' ? 'Published' : 'Due'} ${fmtDateTime(p.published_at || due)}</div>` : ''}
       ${overdue ? `<div class="pc-overdue small">⚠ Overdue by ${relDuration(now - due)}</div>` : ''}
       ${p.status === 'failed' ? `<div class="pc-overdue small">⚠ ${esc(p.review_note || 'Publishing failed')}</div>` : ''}
       <div class="pc-actions">
-        ${p.status === 'pending' && can.approve() && !overdue ? `<button class="sm approve" data-approve="${p.id}">✓ Approve</button>` : ''}
         <button class="sm" data-open-btn="${p.id}">Open</button>
       </div>
     </article>`;
@@ -763,17 +749,6 @@ views.home = async () => {
   document.querySelectorAll('[data-filter]').forEach((a) => a.onclick = () => { postFilter = a.dataset.filter; });
   const view = document.getElementById('view');
   view.addEventListener('click', (e) => {
-    const approve = e.target.closest('[data-approve]');
-    if (approve) {
-      e.stopPropagation();
-      act(approve, async () => {
-        await api(`/posts/${approve.dataset.approve}/approve`, { method: 'POST', body: {} });
-        toast('Approved and scheduled');
-        celebrate(approve);
-        route();
-      });
-      return;
-    }
     const open = e.target.closest('[data-open-btn], [data-open]');
     if (open) location.hash = `#/compose/${open.dataset.openBtn || open.dataset.open}`;
   });
@@ -821,12 +796,8 @@ const CAL_HERO = `<div class="hero-art" aria-hidden="true">
   </svg></div>`;
 
 
-/**
- * Can this post be dragged to another day? Scheduled and failed posts can. Pending ones
- * only for non-approvers: rescheduling through the schedule call would approve it otherwise.
- */
-const movable = (p) => can.edit() && p.scheduled_at &&
-  (p.status === 'scheduled' || p.status === 'failed' || (p.status === 'pending' && !can.approve()));
+/** Can this post be dragged to another day? Scheduled and failed posts can. */
+const movable = (p) => can.edit() && p.scheduled_at && (p.status === 'scheduled' || p.status === 'failed');
 
 views.calendar = async () => {
   const b = brand();
@@ -844,10 +815,10 @@ views.calendar = async () => {
   const inMonth = dated.filter((p) => when(p) >= first && when(p) < monthEnd);
 
   // Stat chips: past due is brand-wide; the rest count this month.
-  const pastDue = all.filter((p) => ['pending', 'scheduled'].includes(p.status) && new Date(p.scheduled_at) < now - 120_000);
+  const pastDue = all.filter((p) => p.status === 'scheduled' && new Date(p.scheduled_at) < now - 120_000);
   const chips = [
     ['Past due', pastDue.length, 'var(--danger)'],
-    ['Awaiting approval', inMonth.filter((p) => p.status === 'pending').length, 'var(--amber)'],
+    ['Failed', inMonth.filter((p) => p.status === 'failed').length, 'var(--amber)'],
     ['Scheduled', inMonth.filter((p) => p.status === 'scheduled').length, 'var(--violet)'],
     ['Published', inMonth.filter((p) => p.status === 'published').length, 'var(--ink)'],
   ];
@@ -890,7 +861,6 @@ views.calendar = async () => {
   const upcoming = all.filter((p) => p.status === 'scheduled' && new Date(p.scheduled_at) >= now - 120_000)
     .sort((x, y) => new Date(x.scheduled_at) - new Date(y.scheduled_at)).slice(0, 4);
   const attention = [...all.filter((p) => p.status === 'failed'), ...pastDue].slice(0, 4);
-  const waiting = all.filter((p) => p.status === 'pending' && new Date(p.scheduled_at) >= now - 120_000).slice(0, 3);
   const recent = all.filter((p) => p.status === 'published').sort((x, y) => new Date(y.published_at) - new Date(x.published_at)).slice(0, 3);
   const panelItem = (p, note, cls) => `<a href="#/compose/${p.id}" class="ps-item"><span class="nd ${cls}"></span>
     <span class="grow"><span class="clip ps-text">${esc(p.content) || 'Untitled'}</span><span class="muted small">${note}</span></span></a>`;
@@ -902,7 +872,6 @@ views.calendar = async () => {
       const ms = new Date(p.scheduled_at) - now;
       return panelItem(p, ms > 0 ? `In ${relDuration(ms)} · ${fmtDateTime(p.scheduled_at)}` : 'Publishing now…', 'scheduled');
     })),
-    section('Awaiting approval', waiting.map((p) => panelItem(p, `Requested for ${fmtDateTime(p.scheduled_at)}`, 'pending'))),
     section('Recently published', recent.map((p) => panelItem(p, fmtDateTime(p.published_at), 'published'))),
   ].join('');
 
@@ -927,7 +896,7 @@ views.calendar = async () => {
         </div>
         ${isList ? `<div class="cal-list">${listHtml}</div>` : `<div class="cal">${cells}</div>
         <div class="legend">
-          <span style="--c:var(--s-scheduled)">Scheduled</span><span style="--c:var(--s-pending)">Awaiting approval</span>
+          <span style="--c:var(--s-scheduled)">Scheduled</span>
           <span style="--c:var(--s-published)">Published</span><span style="--c:var(--s-failed)">Failed</span>
           <span class="grow" style="text-align:right">${can.edit() ? 'Click a day to draft · drag a post to move it' : 'Times in your local time'}</span>
         </div>`}
@@ -988,8 +957,8 @@ views.calendar = async () => {
     if (ymd(old) === day.dataset.day) return;
     const target = new Date(`${day.dataset.day}T${String(old.getHours()).padStart(2, '0')}:${String(old.getMinutes()).padStart(2, '0')}`);
     act(null, async () => {
-      const moved = await api(`/posts/${p.id}/schedule`, { method: 'POST', body: { scheduled_at: target.toISOString() } });
-      toast(moved.status === 'pending' ? `Moved to ${fmtDateTime(target)} · sent for approval` : `Moved to ${fmtDateTime(target)}`);
+      await api(`/posts/${p.id}/schedule`, { method: 'POST', body: { scheduled_at: target.toISOString() } });
+      toast(`Moved to ${fmtDateTime(target)}`);
       route();
     });
   });
@@ -1006,7 +975,7 @@ views.calendar = async () => {
 let postFilter = 'all';
 
 views.posts = async () => {
-  const filters = [['all', 'All'], ['draft', 'Drafts'], ['pending', 'Awaiting approval'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['failed', 'Failed']];
+  const filters = [['all', 'All'], ['draft', 'Drafts'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['failed', 'Failed']];
   const q = postFilter === 'all' ? '' : `&status=${postFilter}`;
   const posts = await api(`/posts?brand_id=${brand().id}${q}`);
   shell('posts', 'Posts', '', `
@@ -1018,7 +987,7 @@ views.posts = async () => {
 
 function postRow(p) {
   const when = p.published_at ? `Published ${fmtDateTime(p.published_at)}`
-    : p.scheduled_at ? `${p.status === 'pending' ? 'Requested for' : 'Goes out'} ${fmtDateTime(p.scheduled_at)}`
+    : p.scheduled_at ? `Goes out ${fmtDateTime(p.scheduled_at)}`
     : `Edited ${fmtDateTime(p.updated_at)}`;
   return `<div class="card post-row ${p.status}" data-post="${p.id}">
     <div class="body">${esc(p.content) || '<em class="muted">Empty draft</em>'}</div>
@@ -1184,8 +1153,7 @@ views.compose = async (arg = '') => {
   shell('posts', title, post ? status(post.status) : '', `
     <div class="grid-2">
       <div class="stack">
-        ${post?.review_note ? `<div class="note"><strong>${post.status === 'failed' ? 'Publishing failed' : 'Reviewer note'}:</strong> ${esc(post.review_note)}</div>` : ''}
-        ${post?.status === 'pending' ? `<div class="note">Awaiting approval for ${fmtDateTime(post.scheduled_at)}.</div>` : ''}
+        ${post?.review_note ? `<div class="note"><strong>${post.status === 'failed' ? 'Publishing failed' : 'Note'}:</strong> ${esc(post.review_note)}</div>` : ''}
         ${post?.status === 'publishing' ? '<div class="note">Being published now. Each network’s result appears below as it finishes.</div>' : ''}
         ${deliveriesHtml(post)}
         <div class="card stack">
@@ -1220,10 +1188,8 @@ views.compose = async (arg = '') => {
             <input type="datetime-local" id="when" value="${toLocalInput(defaultWhen)}" style="max-width:240px">
             <button id="schedule">Schedule for this time</button>
           </div>
-          ${state.workspace.require_approval && !can.approve() ? `<p class="muted small">Approval is on: scheduled posts go to an approver first.</p>` : ''}
           <div class="row">
-            ${post && ['scheduled', 'pending', 'failed'].includes(post.status) ? `<button id="unschedule" class="sm">Move back to drafts</button>` : ''}
-            ${post?.status === 'pending' && can.approve() ? `<button id="approve" class="sm primary">Approve</button><button id="reject" class="sm">Send back</button>` : ''}
+            ${post && ['scheduled', 'failed'].includes(post.status) ? `<button id="unschedule" class="sm">Move back to drafts</button>` : ''}
             ${post ? `<button id="delete" class="sm danger ghost">Delete</button>` : ''}
           </div>
         </div>` : ''}
@@ -1238,8 +1204,7 @@ views.compose = async (arg = '') => {
             <div id="preview-media"></div>
           </div>
         </div>
-        ${post ? `<p class="muted small">Created by ${esc(post.author_name || 'a former member')} · last edited ${fmtDateTime(post.updated_at)}
-          ${post.approver_name ? ` · approved by ${esc(post.approver_name)}` : ''}</p>` : ''}
+        ${post ? `<p class="muted small">Last edited ${fmtDateTime(post.updated_at)}</p>` : ''}
       </div>
     </div>`);
 
@@ -1329,8 +1294,7 @@ views.compose = async (arg = '') => {
     location.hash = `#/compose/${post.id}`;
     route();
   };
-  const scheduledMsg = (p) => p.status === 'pending'
-    ? `Sent for approval · ${fmtDateTime(p.scheduled_at)}` : `Scheduled for ${fmtDateTime(p.scheduled_at)}`;
+  const scheduledMsg = (p) => `Scheduled for ${fmtDateTime(p.scheduled_at)}`;
 
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = () => act(el, () => fn(el)); };
   on('save', async () => { await save(); done('Draft saved'); });
@@ -1351,7 +1315,6 @@ views.compose = async (arg = '') => {
     done(scheduledMsg(post), el);
   });
   on('unschedule', async () => { post = await api(`/posts/${post.id}/unschedule`, { method: 'POST', body: {} }); done('Moved back to drafts'); });
-  on('approve', async (el) => { post = await api(`/posts/${post.id}/approve`, { method: 'POST', body: {} }); done('Approved and scheduled', el); });
   on('reject', async () => {
     const note = prompt('What should change? (optional)');
     if (note === null) return;
@@ -1474,7 +1437,7 @@ views.analytics = async () => {
   const b = brand();
   const a = await api(`/analytics?brand_id=${b.id}`);
   const s = a.by_status;
-  const tiles = [['Published', s.published], ['Scheduled', s.scheduled], ['Awaiting approval', s.pending], ['Drafts', s.draft], ['Failed', s.failed]];
+  const tiles = [['Published', s.published], ['Scheduled', s.scheduled], ['Drafts', s.draft], ['Failed', s.failed]];
   const maxP = Math.max(1, ...a.by_platform.map((r) => r.count));
   const maxA = Math.max(1, ...a.authors.map((r) => r.count));
   const maxS = Math.max(1, ...tiles.map(([, n]) => n || 0));
@@ -2676,7 +2639,7 @@ async function libraryDialog(item, seed = {}) {
     <label class="field"><span>Tags <span class="muted small">(comma separated)</span></span><input name="tags" value="${esc(v.tags.join(', '))}" placeholder="rates, refinance"></label>
     <label class="field"><span>Media <span class="muted small">(optional, from your media library)</span></span><select name="media_id"><option value="">None</option>
       ${media.map((m) => `<option value="${m.id}" ${m.id === v.media_id ? 'selected' : ''}>${m.kind === 'video' ? '🎬' : '🖼️'} ${esc(m.filename || `Media #${m.id}`)}</option>`).join('')}</select></label>
-    ${item?.approved && !can.approve() ? '<p class="muted small">Changing the text or media removes the pre-approved mark until an approver checks it again.</p>' : ''}`,
+`,
   async (form) => {
     const f = Object.fromEntries(new FormData(form));
     const body = { ...f, brand_id: f.brand_id ? Number(f.brand_id) : null, media_id: f.media_id ? Number(f.media_id) : null,
@@ -2690,7 +2653,7 @@ async function libraryDialog(item, seed = {}) {
 views.library = async () => {
   const b = brand();
   const { categories, items } = await api(`/library?brand_id=${b.id}`);
-  const ui = state.libraryUi ||= { q: '', cat: '', approved: false };
+  const ui = state.libraryUi ||= { q: '', cat: '' };
   const editor = can.edit();
 
   shell('library', 'Content library', editor ? `<button class="primary" id="lib-add">${NAV_ICON.plus} Add to library</button>` : '', `
@@ -2700,13 +2663,11 @@ views.library = async () => {
         <div><span class="field-label">Category</span>
           <div class="lib-cats">${['', ...categories].map((c) => `<button type="button" class="lib-cat ${ui.cat === c ? 'on' : ''}" data-cat="${esc(c)}">
             <span class="grow">${esc(c || 'All')}</span><span class="muted small">${c ? items.filter((i) => i.category === c).length : items.length}</span></button>`).join('')}</div></div>
-        <label class="check"><input type="checkbox" id="lib-approved" ${ui.approved ? 'checked' : ''}> Pre-approved only</label>
         <div class="lib-stats">
           <div><strong>${items.length}</strong><span class="muted small">items</span></div>
-          <div><strong>${items.filter((i) => i.approved).length}</strong><span class="muted small">pre-approved</span></div>
           <div><strong>${items.reduce((n, i) => n + i.use_count, 0)}</strong><span class="muted small">times used</span></div>
         </div>
-        <p class="muted small">Save posts that work so the team can reuse them. Items marked <strong>pre-approved</strong> have been checked by an approver.</p>
+        <p class="muted small">Save posts that work so you can reuse them with one click.</p>
       </aside>
       <section id="lib-grid" class="lib-grid"></section>
     </div>`,
@@ -2715,30 +2676,23 @@ views.library = async () => {
   const grid = document.getElementById('lib-grid');
   const render = () => {
     const q = ui.q.toLowerCase();
-    const shown = items.filter((i) => (!ui.cat || i.category === ui.cat) && (!ui.approved || i.approved)
+    const shown = items.filter((i) => (!ui.cat || i.category === ui.cat)
       && (!q || `${i.title} ${i.body} ${i.tags.join(' ')}`.toLowerCase().includes(q)));
     grid.innerHTML = shown.length ? shown.map((i) => `<article class="card lib-item">
       <div class="row lib-meta"><span class="pill-muted">${esc(i.category)}</span>
-        ${i.approved ? `<span class="lib-ok" title="Approved by ${esc(i.approved_by_name || 'an approver')}">✓ Pre-approved</span>` : ''}
         <span class="grow"></span><span class="muted small">${esc(i.brand_name || 'All brands')}</span></div>
       ${i.media ? `<div class="lib-media">${mediaThumb(i.media)}</div>` : ''}
       <h3>${esc(i.title)}</h3>
       <p class="lib-body">${esc(i.body)}</p>
       ${i.tags.length ? `<div class="lib-tags">${i.tags.map((t) => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
       <div class="row lib-foot"><span class="muted small grow">Used ${i.use_count} time${i.use_count === 1 ? '' : 's'}</span>
-        ${can.approve() ? `<button class="sm ghost" data-approve="${i.id}" data-on="${i.approved ? 0 : 1}">${i.approved ? 'Unapprove' : 'Approve'}</button>` : ''}
         ${editor ? `<button class="sm ghost" data-edit="${i.id}">Edit</button><button class="sm ghost danger" data-del="${i.id}" aria-label="Delete ${esc(i.title)}">Delete</button>
           <button class="sm primary" data-use="${i.id}">Use</button>` : ''}</div>
     </article>`).join('')
-      : `<div class="card pipe-empty">${items.length ? 'Nothing matches these filters.' : `Your library is empty. ${editor ? 'Add a post the team can reuse, or use <strong>Save to library</strong> in the post editor.' : ''}`}</div>`;
+      : `<div class="card pipe-empty">${items.length ? 'Nothing matches these filters.' : `Your library is empty. ${editor ? 'Add a post you can reuse, or use <strong>Save to library</strong> in the post editor.' : ''}`}</div>`;
     const byId = (id) => items.find((x) => x.id === Number(id));
     grid.querySelectorAll('[data-use]').forEach((btn) => btn.onclick = () => act(btn, () => useLibraryItem(btn.dataset.use)));
     grid.querySelectorAll('[data-edit]').forEach((btn) => btn.onclick = () => libraryDialog(byId(btn.dataset.edit)));
-    grid.querySelectorAll('[data-approve]').forEach((btn) => btn.onclick = () => act(btn, async () => {
-      await api(`/library/${btn.dataset.approve}/approve`, { method: 'POST', body: { approved: btn.dataset.on === '1' } });
-      toast(btn.dataset.on === '1' ? 'Marked as pre-approved' : 'Approval removed');
-      route();
-    }));
     grid.querySelectorAll('[data-del]').forEach((btn) => btn.onclick = () => act(btn, async () => {
       if (!await confirmDialog(`Delete “${byId(btn.dataset.del).title}”?`, 'It will be removed from the library. Posts made from it are not affected.')) return;
       await api(`/library/${btn.dataset.del}`, { method: 'DELETE', body: {} });
@@ -2748,7 +2702,6 @@ views.library = async () => {
   };
   render();
   document.getElementById('lib-q').oninput = (e) => { ui.q = e.target.value; render(); };
-  document.getElementById('lib-approved').onchange = (e) => { ui.approved = e.target.checked; render(); };
   document.querySelectorAll('[data-cat]').forEach((btn) => btn.onclick = () => {
     ui.cat = btn.dataset.cat;
     document.querySelectorAll('[data-cat]').forEach((x) => x.classList.toggle('on', x === btn));
@@ -2761,7 +2714,7 @@ views.library = async () => {
 
 const REPORT_TILES = [
   ['published', 'Posts published'], ['created', 'Posts created'], ['link_clicks', 'Link clicks'],
-  ['approved', 'Approvals'], ['ai_requests', 'AI writing requests'], ['reminders_sent', 'Loan reminders sent'],
+  ['ai_requests', 'AI writing requests'], ['reminders_sent', 'Loan reminders sent'],
 ];
 
 const monthLabel = (m) => new Date(`${m}-01T12:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -2827,12 +2780,11 @@ views.reports = async () => {
         <ul class="rp-highlights">
           <li><span>Busiest day</span><strong>${bestDay.published ? `${new Date(`${bestDay.day}T12:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · ${bestDay.published} post${bestDay.published === 1 ? '' : 's'}` : '—'}</strong></li>
           <li><span>Most active weekday</span><strong>${weekdays[bestWd] ? new Date(2026, 0, 4 + bestWd).toLocaleDateString(undefined, { weekday: 'long' }) : '—'}</strong></li>
-          <li><span>Sent back for changes</span><strong>${t.sent_back}</strong></li>
           <li><span>Failed to publish</span><strong>${t.failed}</strong></li>
           <li><span>Media uploaded</span><strong>${t.media_uploaded}</strong></li>
           <li><span>Scheduled ahead (from today)</span><strong>${r.scheduled_ahead}</strong></li>
         </ul>
-        <p class="muted small">Approvals, AI requests and media are counted for the whole workspace.</p>
+        <p class="muted small">AI requests and media are counted across all your brands.</p>
       </div>
       <div class="card stack"><h2>${r.by_brand.length ? 'By brand' : 'Team'}</h2>
         ${r.by_brand.length ? `<div class="bars">${r.by_brand.map((x) => `<div class="bar"><span class="clip">${esc(x.name)}</span>
@@ -2988,82 +2940,6 @@ views.brands = async () => {
   });
 };
 
-// ---------- team ----------
-
-views.team = async () => {
-  const team = await api('/team');
-  const admin = can.admin();
-  const owner = state.user.role === 'owner';
-  const roleOpts = (cur) => ['admin', 'editor', 'viewer']
-    .filter((r) => r !== 'admin' || owner || cur === 'admin')
-    .map((r) => `<option ${r === cur ? 'selected' : ''}>${r}</option>`).join('');
-  const editableRow = (m) => admin && m.role !== 'owner' && m.id !== state.user.id && (owner || m.role !== 'admin');
-
-  shell('team', 'Team', '', `
-    <div class="two-col">
-      <div class="card table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Can approve</th><th></th></tr></thead>
-          <tbody>${team.map((m) => `<tr data-member="${m.id}">
-            <td><strong>${esc(m.display_name)}</strong>${m.id === state.user.id ? ' <span class="muted small">(you)</span>' : ''}</td>
-            <td class="muted">${esc(m.username)}</td>
-            <td>${editableRow(m) ? `<select data-role style="width:auto">${roleOpts(m.role)}</select>` : esc(m.role)}</td>
-            <td>${editableRow(m) ? `<input type="checkbox" data-approve ${m.can_approve ? 'checked' : ''} aria-label="Can approve">`
-              : (m.can_approve || ['owner', 'admin'].includes(m.role) ? '✓' : '—')}</td>
-            <td>${editableRow(m) ? `<button class="sm danger ghost" data-remove>Remove</button>` : ''}</td>
-          </tr>`).join('')}</tbody>
-        </table>
-      </div>
-      <div class="stack">
-      ${admin ? `<form class="card stack" id="add-member">
-        <h2 style="margin:0">Add a team member</h2>
-        <input name="display_name" placeholder="Name" maxlength="80" aria-label="Name">
-        <input name="username" placeholder="Username" required aria-label="Username">
-        <input name="password" type="password" placeholder="Temporary password (8+ chars)" required minlength="8" autocomplete="new-password" aria-label="Temporary password">
-        <div class="row">
-          <select name="role" style="width:auto" aria-label="Role">${roleOpts('editor')}</select>
-          <label class="row small"><input type="checkbox" name="can_approve"> Can approve posts</label>
-        </div>
-        <div class="row"><button class="primary">Add member</button>
-          <span class="muted small grow">Share the username and temporary password with them directly.</span></div>
-      </form>` : ''}
-      <div class="card small muted">
-        <strong>Roles:</strong> Viewers can see everything. Editors write, schedule and queue posts.
-        Admins also manage brands, channels and the team. Approvers sign off posts when approval is required.
-      </div>
-      </div>
-    </div>`);
-
-  if (!admin) return;
-  document.querySelectorAll('[data-member]').forEach((row) => {
-    const id = row.dataset.member;
-    row.querySelector('[data-role]')?.addEventListener('change', (e) => act(null, async () => {
-      await api(`/team/${id}`, { method: 'PATCH', body: { role: e.target.value } });
-      toast('Role updated');
-    }));
-    row.querySelector('[data-approve]')?.addEventListener('change', (e) => act(null, async () => {
-      await api(`/team/${id}`, { method: 'PATCH', body: { can_approve: e.target.checked } });
-      toast('Updated');
-    }));
-    row.querySelector('[data-remove]')?.addEventListener('click', (e) => act(e.currentTarget, async () => {
-      if (!await confirmDialog('Remove team member?', 'They will lose access to this workspace. Their posts stay.', 'Remove')) return;
-      await api(`/team/${id}`, { method: 'DELETE', body: {} });
-      route();
-    }));
-  });
-  const form = document.getElementById('add-member');
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    act(form.querySelector('button'), async () => {
-      const body = Object.fromEntries(new FormData(form));
-      body.can_approve = form.elements.namedItem('can_approve').checked;
-      await api('/team', { method: 'POST', body });
-      toast('Member added');
-      route();
-    });
-  };
-};
-
 // ---------- settings ----------
 
 views.settings = async () => {
@@ -3077,8 +2953,6 @@ views.settings = async () => {
         <label class="field"><span>Name</span><input name="name" value="${esc(state.workspace.name)}" maxlength="80" ${admin ? '' : 'readonly'}></label>
         <label class="field"><span>Time zone (for queue slots)</span>
           <select name="timezone" ${admin ? '' : 'disabled'}>${zones.map((z) => `<option ${z === state.workspace.timezone ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>
-        <label class="row"><input type="checkbox" name="require_approval" ${state.workspace.require_approval ? 'checked' : ''} ${admin ? '' : 'disabled'}>
-          Require approval before posts are scheduled</label>
         <label class="row"><input type="checkbox" name="loans_enabled" ${state.workspace.loans_enabled ? 'checked' : ''} ${admin ? '' : 'disabled'}>
           Loan reminders (customers, loans and due-date messages)</label>
         <label class="field"><span>Currency for loan amounts</span>
@@ -3102,7 +2976,6 @@ views.settings = async () => {
       const f = form.elements;
       state.workspace = await api('/workspace', { method: 'PATCH', body: {
         name: f.namedItem('name').value, timezone: f.namedItem('timezone').value,
-        require_approval: f.namedItem('require_approval').checked,
         loans_enabled: f.namedItem('loans_enabled').checked, currency: f.namedItem('currency').value,
       } });
       toast('Settings saved');

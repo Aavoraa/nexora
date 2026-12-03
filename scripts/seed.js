@@ -11,10 +11,9 @@ if (!PASSWORD || PASSWORD.length < 8) {
   process.exit(1);
 }
 
+// Solo accounts (D20): one person per account.
 const USERS = [
-  { username: 'demo_owner', display_name: 'Priya (Owner)', role: 'owner', can_approve: true },
-  { username: 'demo_editor', display_name: 'Arjun (Editor)', role: 'editor', can_approve: false },
-  { username: 'demo_viewer', display_name: 'Meera (Reviewer)', role: 'viewer', can_approve: true },
+  { username: 'demo_owner', display_name: 'Priya', role: 'owner', can_approve: true },
 ];
 
 const BRANDS = [
@@ -40,8 +39,8 @@ const POSTS = {
     ['scheduled', 1, 'New pumpkin spice cold brew lands this Friday. Who is in?', [0, 1]],
     ['scheduled', 3, 'Bring your own cup this week and get ₹20 off any drink.', [0, 1]],
     ['scheduled', 6, 'Behind the scenes: how we roast our house blend.', [0]],
-    ['pending', 2, 'Hiring! Weekend barista, friendly people only. DM us.', [0, 1]],
-    ['pending', 5, 'Our autumn playlist is live — link in bio.', [0]],
+    ['scheduled', 2, 'Hiring! Weekend barista, friendly people only. DM us.', [0, 1]],
+    ['scheduled', 5, 'Our autumn playlist is live — link in bio.', [0]],
     ['draft', null, 'Idea: customer of the month feature?', [0, 1]],
     ['draft', null, 'Diwali hours post — confirm timings with the team.', [1]],
   ],
@@ -50,7 +49,7 @@ const POSTS = {
     ['published', -4, 'We are hiring a senior data engineer in Bengaluru. Remote-friendly.', [0, 1]],
     ['scheduled', 2, 'Webinar Thursday: turning messy sales data into a clean weekly forecast.', [0, 1]],
     ['scheduled', 7, 'Three questions to ask before you buy any BI tool.', [0]],
-    ['pending', 4, 'Case study: from 12 spreadsheets to one live dashboard in two weeks.', [0]],
+    ['scheduled', 4, 'Case study: from 12 spreadsheets to one live dashboard in two weeks.', [0]],
     ['draft', null, 'Q4 product update — waiting on release notes.', [0, 1]],
   ],
 };
@@ -104,7 +103,7 @@ await tx(async (c) => {
 
   const ws = (await c.query(
     `INSERT INTO workspaces (name, require_approval, timezone, loans_enabled, currency)
-     VALUES ('Demo Agency', TRUE, 'Asia/Kolkata', TRUE, 'INR') RETURNING id`)).rows[0];
+     VALUES ('Demo Agency', FALSE, 'Asia/Kolkata', TRUE, 'INR') RETURNING id`)).rows[0];
   wsId = ws.id;
   const hash = hashPassword(PASSWORD);
   const ids = {};
@@ -135,9 +134,9 @@ await tx(async (c) => {
         INSERT INTO posts (brand_id, author_id, content, channel_ids, status, scheduled_at, published_at,
                            approved_by, review_note)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [brand.id, status === 'draft' ? ids.editor : (offset % 3 ? ids.editor : ids.owner), content,
+      [brand.id, ids.owner, content,
         chIdx.map((i) => channelIds[i]), status, when, status === 'published' ? when : null,
-        ['scheduled', 'published'].includes(status) ? ids.owner : null,
+        null,
         status === 'failed' ? 'Instagram rejected the post: an image is required.' : '']);
     }
   }
@@ -169,7 +168,7 @@ await tx(async (c) => {
 
   for (const [title, category, tags, body, approved, uses] of LIBRARY) {
     await c.query(`INSERT INTO library_items (workspace_id, title, body, category, tags, approved, approved_by, use_count, created_by)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [ws.id, title, body, category, tags, approved, approved ? ids.owner : null, uses, ids.editor]);
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [ws.id, title, body, category, tags, approved, approved ? ids.owner : null, uses, ids.owner]);
   }
 
   await c.query(`INSERT INTO activity (workspace_id, user_id, action, detail) VALUES ($1, $2, 'workspace.created', 'Demo Agency (seeded)')`,
@@ -179,5 +178,5 @@ await tx(async (c) => {
 // Run the reminder engine once so the message log has examples.
 await runReminders(new Date(), wsId);
 
-console.log('Demo workspace "Demo Agency" ready: users demo_owner, demo_editor, demo_viewer (password = SEED_PASSWORD).');
+console.log('Demo workspace "Demo Agency" ready: sign in as demo_owner (password = SEED_PASSWORD).');
 await pool.end();

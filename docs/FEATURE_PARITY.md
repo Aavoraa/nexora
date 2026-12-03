@@ -83,3 +83,7 @@ Status: ✅ Cadence has it · 🟡 partial · ⬜ missing. Effort is a rough est
 
 - **Item 2 (OAuth connections): built** for Facebook, Instagram, Threads, LinkedIn, YouTube, X and Pinterest (image and video Pins). TikTok is not built yet.
 - **Item 9 (per-network status): built.** Each channel gets its own delivery status with a link to the live post. There is no "publish now" button yet; schedule a time a minute ahead instead.
+
+## Update 03-12-2026 (D20)
+
+- **Solo accounts:** one person per account. The approval workflow (item 10) and sub-users (item 11) are removed from the app by choice.
