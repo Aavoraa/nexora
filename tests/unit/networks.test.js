@@ -180,3 +180,40 @@ test('Pinterest video: gives up with a clear reason after 3 cut-off upload tries
   c.state = { mediaId: '1', uploadUrl: 'https://u.example/', params: {}, tries: 3, checks: 0, triedAt: 0 };
   await assert.rejects(pinterest.publish(c), (e) => e.permanent && /in 3 tries/.test(e.message));
 });
+
+test('Instagram login (no Facebook Page): sign-in, token exchange, account, posting host, refresh', async (t) => {
+  const igLogin = { provider: 'Instagram login' };
+  const url = new URL(instagram.authorizeUrl({ clientId: 'ig-app-1', redirectUri: 'https://n.example/oauth/callback/instagram', state: 's1', creds: igLogin }));
+  assert.equal(url.origin + url.pathname, 'https://www.instagram.com/oauth/authorize');
+  assert.equal(url.searchParams.get('scope'), 'instagram_business_basic,instagram_business_content_publish');
+  const fbUrl = new URL(instagram.authorizeUrl({ clientId: 'meta-1', redirectUri: 'x', state: 's', creds: { provider: 'Facebook login' } }));
+  assert.match(fbUrl.hostname, /facebook\.com$/, 'Facebook login stays the default for Meta apps');
+
+  const calls = fakeFetch(t, (u) => {
+    if (u === 'https://api.instagram.com/oauth/access_token') return { body: { data: [{ access_token: 'short', user_id: '1789', permissions: 'instagram_business_basic' }] } };
+    if (u.startsWith('https://graph.instagram.com/access_token?')) return { body: { access_token: 'long-60d', token_type: 'bearer', expires_in: 5184000 } };
+    if (u.includes('graph.instagram.com/v27.0/me?')) return { body: { data: [{ user_id: '1789', username: 'asha.homeloans' }] } };
+    if (u.endsWith('/1789/media')) return { body: { id: 'CONT1' } };
+    if (u.includes('/CONT1?')) return { body: { status_code: 'FINISHED' } };
+    if (u.endsWith('/1789/media_publish')) return { body: { id: 'MEDIA1' } };
+    if (u.includes('/MEDIA1?')) return { body: { permalink: 'https://www.instagram.com/p/xyz/' } };
+    if (u.startsWith('https://graph.instagram.com/refresh_access_token?')) return { body: { access_token: 'renewed', expires_in: 5184000 } };
+    return { status: 404, body: {} };
+  });
+  const token = await instagram.exchange({ clientId: 'ig-app-1', clientSecret: 'ig-secret', code: 'abc#_', redirectUri: 'https://n.example/cb' }, igLogin);
+  assert.equal(token.method, 'instagram');
+  assert.equal(token.access_token, 'long-60d');
+  assert.match(calls[0].init.body, /code=abc(&|$)/, 'the trailing #_ is removed');
+  assert.match(calls[1].url, /grant_type=ig_exchange_token/);
+
+  const [acct] = await instagram.accounts(token);
+  assert.deepEqual([acct.id, acct.name, acct.url], ['1789', '@asha.homeloans', 'https://www.instagram.com/asha.homeloans/']);
+
+  const r = await runToEnd(instagram, ctx([{ id: 1, kind: 'image', mime: 'image/jpeg', bytes: 10 }], { token, account: { id: '1789', extra: {} } }));
+  assert.deepEqual(r, { status: 'published', external_id: 'MEDIA1', url: 'https://www.instagram.com/p/xyz/' });
+  assert.ok(calls.filter((k) => /\/1789\/media/.test(k.url)).every((k) => k.url.startsWith('https://graph.instagram.com/v27.0/')), 'posts on graph.instagram.com');
+
+  assert.equal(instagram.refreshDue({ ...token, expires_at: Date.now() + 3 * 86400_000 }), true);
+  assert.equal(instagram.refreshDue({ access_token: 'page-token' }), false, 'Facebook-login Page tokens are not refreshed');
+  assert.equal((await instagram.refresh(token)).access_token, 'renewed');
+});

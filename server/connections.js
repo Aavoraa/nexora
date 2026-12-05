@@ -30,12 +30,17 @@ export const PLATFORM_APPS = {
 
 /** Nexora's own app for a network, from the environment, or null if the operator hasn't set it. */
 export function platformCreds(network) {
+  // Instagram: an Instagram-login app (no Facebook Page needed) wins over the Meta app's Facebook login.
+  if (network === 'instagram' && process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET) {
+    return { client_id: process.env.INSTAGRAM_APP_ID, client_secret: process.env.INSTAGRAM_APP_SECRET, provider: 'Instagram login', source: 'platform' };
+  }
   const [idVar, secretVar] = PLATFORM_APPS[network] || [];
   const id = idVar && process.env[idVar];
   const secret = secretVar && process.env[secretVar];
   if (!id || !secret) return null;
   // LinkedIn company pages need the Community Management API on Nexora's app.
-  const provider = network === 'linkedin' && /^(1|true|yes)$/i.test(process.env.LINKEDIN_COMPANY_PAGES || '') ? 'Company pages' : 'Personal profile';
+  const provider = network === 'instagram' ? 'Facebook login'
+    : network === 'linkedin' && /^(1|true|yes)$/i.test(process.env.LINKEDIN_COMPANY_PAGES || '') ? 'Company pages' : 'Personal profile';
   return { client_id: id, client_secret: secret, provider, source: 'platform' };
 }
 
@@ -187,7 +192,7 @@ oauthCallback.get('/:network', ah(async (req, res) => {
   try {
     const creds = await credsFor(s.workspace_id, s.network);
     if (!creds) throw new Error(`${network.label} is no longer set up on this site.`);
-    const token = await network.exchange({ clientId: creds.client_id, clientSecret: creds.client_secret, code: String(req.query.code || ''), redirectUri: s.redirect_uri, verifier: s.verifier });
+    const token = await network.exchange({ clientId: creds.client_id, clientSecret: creds.client_secret, code: String(req.query.code || ''), redirectUri: s.redirect_uri, verifier: s.verifier }, creds);
     const accounts = await network.accounts(token, creds);
     if (!accounts.length) throw new Error(`No ${network.label} accounts were found that this login can post to.`);
     await pool.query('UPDATE oauth_states SET accounts_enc = $2 WHERE id = $1', [s.id, encrypt(accounts)]);

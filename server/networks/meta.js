@@ -1,10 +1,22 @@
-// Facebook Pages and Instagram professional accounts, both through Facebook Login
-// (graph.facebook.com). Instagram uses the access token of the Facebook Page it is linked to.
+// Facebook Pages and Instagram professional accounts.
+// - Facebook (and Instagram the "Facebook login" way) use Facebook Login on graph.facebook.com;
+//   Instagram then posts with the token of the Facebook Page it is linked to.
+// - Instagram the "Instagram login" way (Business Login for Instagram) needs no Facebook Page:
+//   the person signs in with Instagram and Nexora posts on graph.instagram.com with their
+//   60-day Instagram token, refreshed before it expires. Each connection's token records
+//   which way it was made (method: 'instagram'), so it keeps using the right host.
 import { call, NetworkError, expiresAt, images, video } from './http.js';
 
 const V = 'v27.0';
 const GRAPH = `https://graph.facebook.com/${V}`;
+const GRAPH_FB = GRAPH;
 const GRAPH_VIDEO = `https://graph-video.facebook.com/${V}`;
+const IG_GRAPH = `https://graph.instagram.com/${V}`;
+
+/** Instagram app details say which sign-in to use: Instagram login needs no Facebook Page. */
+export const usesInstagramLogin = (creds) => creds?.provider === 'Instagram login';
+/** Instagram Login responses are sometimes wrapped as {data: [ … ]}. */
+const unwrap = (r) => (Array.isArray(r?.data) ? r.data[0] || {} : r || {});
 
 const SCOPES = {
   facebook: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'publish_video'],
@@ -75,10 +87,35 @@ export const facebook = {
 export const instagram = {
   key: 'instagram',
   label: 'Instagram',
-  authorizeUrl: (o) => authorizeUrl('instagram', o),
-  exchange,
-  /** Instagram professional accounts linked to the person's Pages (posts use the Page token). */
+  authorizeUrl(o) {
+    if (!usesInstagramLogin(o.creds)) return authorizeUrl('instagram', o);
+    const q = new URLSearchParams({ client_id: o.clientId, redirect_uri: o.redirectUri, response_type: 'code', state: o.state,
+      scope: 'instagram_business_basic,instagram_business_content_publish' });
+    return `https://www.instagram.com/oauth/authorize?${q}`;
+  },
+  /** Facebook Login: long-lived user token. Instagram Login: short-lived → 60-day Instagram token. */
+  async exchange(o, creds) {
+    if (!usesInstagramLogin(creds)) return exchange(o);
+    const short = unwrap(await call('https://api.instagram.com/oauth/access_token', {
+      form: { client_id: o.clientId, client_secret: o.clientSecret, grant_type: 'authorization_code', redirect_uri: o.redirectUri,
+        code: String(o.code).replace(/#_$/, '') }, label: 'Instagram' }));
+    const long = await call(`https://graph.instagram.com/access_token?${new URLSearchParams({ grant_type: 'ig_exchange_token', client_secret: o.clientSecret, access_token: short.access_token })}`, { label: 'Instagram' });
+    return { method: 'instagram', access_token: long.access_token, expires_at: expiresAt(long.expires_in), user_id: String(short.user_id || '') };
+  },
+  /** Refresh Instagram-login tokens when less than a week is left (Page tokens don't expire). */
+  refreshDue: (token) => token.method === 'instagram' && token.expires_at && token.expires_at - Date.now() < 7 * 86400_000,
+  async refresh(token) {
+    const r = await call(`https://graph.instagram.com/refresh_access_token?${new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: token.access_token })}`, { label: 'Instagram' });
+    return { ...token, access_token: r.access_token, expires_at: expiresAt(r.expires_in) };
+  },
+  /** Instagram login: the signed-in account itself. Facebook login: accounts linked to the person's Pages. */
   async accounts(token) {
+    if (token.method === 'instagram') {
+      const me = unwrap(await call(`${IG_GRAPH}/me?${new URLSearchParams({ fields: 'user_id,username,account_type', access_token: token.access_token })}`, { label: 'Instagram' }));
+      const id = String(me.user_id || token.user_id || me.id || '');
+      if (!id) throw new NetworkError('Instagram did not say which account signed in. Try connecting again.', { permanent: true });
+      return [{ id, name: me.username ? `@${me.username}` : 'Instagram account', url: me.username ? `https://www.instagram.com/${me.username}/` : '', token }];
+    }
     const list = await pages(token.access_token, 'id,name,access_token,instagram_business_account{id,username}');
     return list.filter((p) => p.instagram_business_account?.id).map((p) => {
       const ig = p.instagram_business_account;
@@ -88,6 +125,7 @@ export const instagram = {
   },
   /** Container → wait until FINISHED → media_publish → permalink. Resumes across runs. */
   async publish(ctx) {
+    const GRAPH = ctx.token.method === 'instagram' ? IG_GRAPH : GRAPH_FB;
     const ig = ctx.account.id;
     const t = ctx.token.access_token;
     const s = ctx.state;

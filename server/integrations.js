@@ -52,11 +52,12 @@ const OAUTH_FIELDS = [['client_id', 'Client ID'], ['client_secret', 'Client secr
 /** What each integration needs, what it supports, and where to set it up. */
 export const CATALOGUE = {
   social: {
-    instagram: { supports: ['image', 'video', 'carousel'], fields: META_FIELDS, portal: 'https://developers.facebook.com/apps/',
-      steps: ['Use an Instagram professional (Business or Creator) account linked to a Facebook Page.',
-        'Create an app in Meta for Developers and add the Instagram product.',
-        'Request the content-publishing permission through App Review and complete Business Verification.',
-        'Copy the App ID and App secret here.'] },
+    instagram: { supports: ['image', 'video', 'carousel'], providers: ['Instagram login', 'Facebook login'],
+      fields: [['provider', 'Sign-in method'], ...META_FIELDS], portal: 'https://developers.facebook.com/apps/',
+      steps: ['The Instagram account must be a professional account (Business or Creator).',
+        'Instagram login (recommended): no Facebook Page needed. In your Meta app add "Instagram" → "API setup with Instagram login", add the redirect URL below, and copy the Instagram App ID and Instagram app secret.',
+        'Facebook login: the Instagram account must be linked to a Facebook Page; use the Meta App ID and App secret.',
+        'Request instagram_business_content_publish (or instagram_content_publish) through App Review before other people can connect.'] },
     facebook: { label: 'Facebook Page', supports: ['text', 'image', 'video', 'link'], fields: META_FIELDS, portal: 'https://developers.facebook.com/apps/',
       steps: ['You need admin access to the Facebook Page you will post to.',
         'Create an app in Meta for Developers (the same app can serve Instagram).',
@@ -130,6 +131,8 @@ async function describe(workspaceId) {
         available: kind === 'social' && !!NETWORKS[key],
         platform_app: kind === 'social' && !!platformCreds(key),
         ready: kind === 'social' && !!NETWORKS[key] && (!!s || !!platformCreds(key)),
+        // Instagram: connecting with Instagram login needs no Facebook Page.
+        instagram_login: key === 'instagram' && (s ? s.hint.startsWith('Instagram login') : platformCreds(key)?.provider === 'Instagram login'),
         unavailable_reason: kind === 'social' ? (NOT_AVAILABLE[key] || null) : 'Message delivery is being built next; until then messages are logged, not sent.',
         channels: kind === 'social' ? channels.filter((c) => c.platform === key).map((c) => ({
           id: c.id, handle: c.handle, brand: c.brand_name, connection: c.connection || null,

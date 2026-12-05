@@ -1,6 +1,6 @@
 // Registry of network adapters. Each adapter implements:
 //   authorizeUrl({clientId, redirectUri, state, challenge, creds}) → URL of the network's consent screen
-//   exchange({clientId, clientSecret, code, redirectUri, verifier}) → token object
+//   exchange({clientId, clientSecret, code, redirectUri, verifier}, creds) → token object
 //   accounts(token, creds) → [{id, name, url, token, extra}]: the Pages/accounts/boards the person can pick
 //   publish(ctx) → {status:'published', external_id, url} | {status:'continue', state, delay, checkpoint?}
 //     (checkpoint: save the state now, before a step that may be cut off, then continue)

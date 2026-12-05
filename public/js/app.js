@@ -2307,7 +2307,7 @@ views.setup = async (arg = '') => {
       ${channelRows(it)}
       ${!it.available ? `<p class="setup-note small">${NAV_ICON.settings}<span>${esc(it.unavailable_reason || '')}</span></p>`
         : it.ready ? (editor ? `<div class="connect-row"><button class="primary" data-connect-new="${it.key}">${LINK_ICON} ${connected ? `Connect another ${esc(it.label)} account` : `Connect ${esc(it.label)}`}</button>
-            <span class="muted small">Adds it to ${esc(b.name)}. You sign in on ${esc(it.label)}'s own page.</span></div>` : '')
+            <span class="muted small">Adds it to ${esc(b.name)}. You sign in on ${esc(it.label)}'s own page.${it.key === 'instagram' ? (it.instagram_login ? ' No Facebook Page needed: any Business or Creator account works.' : ' The Instagram account must be a Business or Creator account linked to a Facebook Page.') : ''}</span></div>` : '')
           : `<p class="setup-note small">${NAV_ICON.settings}<span>${esc(it.label)} isn't set up on this site yet${admin ? '. The site operator adds Nexora\'s app, or you can use your own under Advanced.' : '. Ask your admin.'}</span></p>`}
       ${admin && it.available ? `<details class="setup-advanced"><summary>Advanced: use your own ${esc(it.label)} app</summary>
         <p class="muted small">Only needed if this workspace must post through its own developer app instead of Nexora's.${it.configured ? ` Using your own app now${it.hint ? ` (${esc(it.hint)})` : ''}.` : ''}</p>

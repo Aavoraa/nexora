@@ -745,6 +745,27 @@ describe('API', { skip }, () => {
       }
     });
 
+    test('Instagram: an Instagram-login app is preferred, so no Facebook Page is needed', async () => {
+      Object.assign(process.env, { META_APP_ID: 'meta-1', META_APP_SECRET: 'meta-s' });
+      try {
+        let ig = (await editor.get('/integrations')).data.social.find((s) => s.key === 'instagram');
+        assert.equal(ig.ready, true);
+        assert.equal(ig.instagram_login, false, 'Meta app only → Facebook login');
+        let start = await editor.post('/integrations/social/instagram/oauth/start', { brand_id: brandId });
+        assert.match(new URL(start.data.url).hostname, /facebook\.com$/);
+
+        Object.assign(process.env, { INSTAGRAM_APP_ID: 'ig-1', INSTAGRAM_APP_SECRET: 'ig-s' });
+        ig = (await editor.get('/integrations')).data.social.find((s) => s.key === 'instagram');
+        assert.equal(ig.instagram_login, true);
+        start = await editor.post('/integrations/social/instagram/oauth/start', { brand_id: brandId });
+        const url = new URL(start.data.url);
+        assert.equal(url.origin + url.pathname, 'https://www.instagram.com/oauth/authorize');
+        assert.equal(url.searchParams.get('client_id'), 'ig-1');
+      } finally {
+        for (const k of ['META_APP_ID', 'META_APP_SECRET', 'INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET']) delete process.env[k];
+      }
+    });
+
     test('disconnecting removes the connection; other workspaces cannot touch it', async () => {
       assert.equal((await outsider.del(`/integrations/connections/${liChannel.id}`)).status, 404);
       assert.equal((await viewer.del(`/integrations/connections/${liChannel.id}`)).status, 403);

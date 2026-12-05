@@ -568,3 +568,10 @@ The feature/product is complete when:
   - the Approvals and "Sent back" figures in reports
 - **Replaced by:** a "Needs attention" tile and column for posts that failed to publish. The bell and the Posts count now show failed posts.
 - **Server:** the approval setting can't be switched on. The approve, reject and team endpoints remain but nothing in the app uses them.
+
+### Instagram without a Facebook Page (05-12-2026)
+
+- **Instagram login:** when Nexora's Instagram-login app is set (`INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`), **Connect Instagram** uses Instagram's own sign-in (Business Login for Instagram). Any Business or Creator account can connect with no Facebook Page, and posts go through `graph.instagram.com` with a 60-day token that renews automatically.
+- **Fallback:** without that app, Instagram connects through Facebook Login (the account must be linked to a Page), as before.
+- **Workspace app:** a workspace's own Instagram app chooses its sign-in method in Advanced.
+- **Existing connections** keep working: each one remembers how it was made.
